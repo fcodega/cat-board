@@ -1,0 +1,275 @@
+/**
+ * Logica pura di Cat Board (niente DOM, niente rete): regole del pannello,
+ * aggiornamenti ottimistici, dati derivati, filtri e statistiche.
+ * La usano sia l'app sia i test Node (test/logica.test.js).
+ * Le regole qui devono restare allineate a quelle di apps-script/Code.gs.
+ */
+
+export const GRADI = ['4', '4+', '5', '5+', '6A', '6A+', '6B', '6B+', '6C', '6C+',
+  '7A', '7A+', '7B', '7B+', '7C', '7C+', '8A', '8A+', '8B', '8B+', '8C'];
+export const TIPI = ['partenza', 'mano', 'piede', 'top'];
+export const NOMI_TIPO = { partenza: 'Partenza', mano: 'Mano', piede: 'Piede', top: 'Top' };
+export const MAX_PARTENZE = 2;
+export const MAX_TOP = 2;
+export const MAX_NOME = 60;
+export const MAX_NOTE = 500;
+export const MAX_NOTA_SALITA = 300;
+
+export const indiceGrado = (g) => GRADI.indexOf(g);
+
+/** ID corto e casuale con prefisso alfabetico (lo Sheet non lo scambia per un numero). */
+export function nuovoId(prefisso) {
+  const alfabeto = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  let s = prefisso;
+  for (const x of crypto.getRandomValues(new Uint8Array(12))) s += alfabeto[x % 36];
+  return s;
+}
+
+/** Data locale in formato AAAA-MM-GG. */
+export function oggiISO(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export function contaTipi(prese) {
+  const c = { partenza: 0, mano: 0, piede: 0, top: 0 };
+  for (const p of prese) if (p.tipo in c) c[p.tipo]++;
+  return c;
+}
+
+/**
+ * Tipo successivo al tocco: nessuno → partenza → mano → piede → top → nessuno.
+ * Salta partenza/top se ce ne sono già 2.
+ */
+export function prossimoTipo(attuale, conteggi) {
+  const ciclo = [null, 'partenza', 'mano', 'piede', 'top'];
+  let i = ciclo.indexOf(attuale || null);
+  for (let passi = 0; passi < ciclo.length; passi++) {
+    i = (i + 1) % ciclo.length;
+    const t = ciclo[i];
+    if (t === 'partenza' && t !== attuale && conteggi.partenza >= MAX_PARTENZE) continue;
+    if (t === 'top' && t !== attuale && conteggi.top >= MAX_TOP) continue;
+    return t;
+  }
+  return null;
+}
+
+/** Errori sulle prese scelte (lista vuota = tutto ok). */
+export function erroriPrese(prese) {
+  const c = contaTipi(prese);
+  const errori = [];
+  if (c.partenza < 1) errori.push('Segna almeno una presa di partenza (verde).');
+  if (c.partenza > MAX_PARTENZE) errori.push(`Al massimo ${MAX_PARTENZE} prese di partenza.`);
+  if (c.top < 1) errori.push('Segna almeno una presa di top (rossa).');
+  if (c.top > MAX_TOP) errori.push(`Al massimo ${MAX_TOP} prese di top.`);
+  return errori;
+}
+
+export function erroriBlocco({ nome, grado, note, prese }) {
+  const errori = [];
+  const n = String(nome || '').trim();
+  if (!n) errori.push('Dai un nome al blocco.');
+  if (n.length > MAX_NOME) errori.push(`Il nome può avere al massimo ${MAX_NOME} caratteri.`);
+  if (!GRADI.includes(grado)) errori.push('Scegli il grado.');
+  if (String(note || '').length > MAX_NOTE) errori.push(`Le note possono avere al massimo ${MAX_NOTE} caratteri.`);
+  return errori.concat(erroriPrese(prese));
+}
+
+export function puoModificare(blocco, me) {
+  return !!me && (me.admin === true || (!blocco.benchmark && blocco.tracciatore_id === me.id));
+}
+
+export function statoVuoto() {
+  return { prese: [], blocchi: [], progetti: [], salite: [], utenti: [] };
+}
+
+/**
+ * Applica in locale un'operazione in coda (aggiornamento ottimistico).
+ * Rispecchia la semantica del server; se il server poi rifiuta, i dati
+ * del server sostituiscono quelli locali alla sincronizzazione successiva.
+ */
+export function applicaOp(s, op, me, ora = new Date().toISOString()) {
+  const d = op.dati || {};
+  switch (op.action) {
+    case 'createBlock': {
+      const b = d.blocco;
+      if (s.blocchi.some((x) => x.id === b.id)) return s;
+      return {
+        ...s,
+        blocchi: [...s.blocchi, {
+          id: b.id, nome: b.nome, grado: b.grado, tracciatore_id: me.id, prese: b.prese,
+          note: b.note || '', benchmark: false, creato_il: ora, modificato_il: ora,
+        }],
+      };
+    }
+    case 'updateBlock': {
+      const b = d.blocco;
+      return {
+        ...s,
+        blocchi: s.blocchi.map((x) => (x.id === b.id && puoModificare(x, me)
+          ? { ...x, nome: b.nome, grado: b.grado, prese: b.prese, note: b.note || '', modificato_il: ora }
+          : x)),
+      };
+    }
+    case 'deleteBlock': {
+      const x = s.blocchi.find((b) => b.id === d.id);
+      if (!x || !puoModificare(x, me)) return s;
+      return {
+        ...s,
+        blocchi: s.blocchi.filter((b) => b.id !== d.id),
+        progetti: s.progetti.filter((p) => p.blocco_id !== d.id),
+        salite: s.salite.filter((sl) => sl.blocco_id !== d.id),
+      };
+    }
+    case 'setBenchmark':
+      if (!me.admin) return s;
+      return { ...s, blocchi: s.blocchi.map((b) => (b.id === d.id ? { ...b, benchmark: d.benchmark } : b)) };
+    case 'toggleProject': {
+      const mio = (p) => p.utente_id === me.id && p.blocco_id === d.blocco_id;
+      if (d.attivo) {
+        if (s.progetti.some(mio) || !s.blocchi.some((b) => b.id === d.blocco_id)) return s;
+        return { ...s, progetti: [...s.progetti, { utente_id: me.id, blocco_id: d.blocco_id, aggiunto_il: ora }] };
+      }
+      return { ...s, progetti: s.progetti.filter((p) => !mio(p)) };
+    }
+    case 'logSend': {
+      const sl = d.salita;
+      const senzaProgetto = s.progetti.filter((p) => !(p.utente_id === me.id && p.blocco_id === sl.blocco_id));
+      if (s.salite.some((x) => x.id === sl.id)) return { ...s, progetti: senzaProgetto };
+      return {
+        ...s,
+        salite: [...s.salite, {
+          id: sl.id, utente_id: me.id, blocco_id: sl.blocco_id, data: sl.data,
+          flash: sl.flash === true, grado_proposto: sl.grado_proposto || '', nota: sl.nota || '',
+        }],
+        progetti: senzaProgetto,
+      };
+    }
+    case 'deleteSend':
+      return { ...s, salite: s.salite.filter((x) => !(x.id === d.id && (x.utente_id === me.id || me.admin))) };
+    case 'saveHolds':
+      if (!me.admin) return s;
+      return { ...s, prese: d.prese.map((p) => ({ id: p.id, x: p.x, y: p.y })) };
+    default:
+      return s;
+  }
+}
+
+const perDataDesc = (a, b) => String(b.data).localeCompare(String(a.data)) || String(b.id).localeCompare(String(a.id));
+
+/** Grado medio proposto: una proposta per utente (la più recente); null se meno di 2 proposte. */
+export function gradoMedioProposto(salite) {
+  const perUtente = new Map();
+  for (const sl of [...salite].sort(perDataDesc).reverse()) {
+    if (GRADI.includes(sl.grado_proposto)) perUtente.set(sl.utente_id, sl.grado_proposto);
+  }
+  if (perUtente.size < 2) return null;
+  let somma = 0;
+  for (const g of perUtente.values()) somma += indiceGrado(g);
+  return { grado: GRADI[Math.round(somma / perUtente.size)], n: perUtente.size };
+}
+
+/** Dati pronti per le viste: nomi, conteggi, badge. */
+export function deriva(s, me) {
+  const utenti = new Map(s.utenti.map((u) => [u.id, u]));
+  const prese = new Map(s.prese.map((p) => [p.id, p]));
+  const salitePerBlocco = new Map();
+  for (const sl of s.salite) {
+    if (!salitePerBlocco.has(sl.blocco_id)) salitePerBlocco.set(sl.blocco_id, []);
+    salitePerBlocco.get(sl.blocco_id).push(sl);
+  }
+  const mieiProgetti = new Set(s.progetti.filter((p) => me && p.utente_id === me.id).map((p) => p.blocco_id));
+  const blocchi = s.blocchi.map((b) => {
+    const salite = (salitePerBlocco.get(b.id) || []).slice().sort(perDataDesc);
+    const scalatori = new Set(salite.map((x) => x.utente_id));
+    return {
+      ...b,
+      nomeTracciatore: (utenti.get(b.tracciatore_id) || {}).nome || 'Ex utente',
+      salite,
+      nSalite: scalatori.size,
+      salitoDaMe: !!me && scalatori.has(me.id),
+      progetto: mieiProgetti.has(b.id),
+      gradoProposto: b.benchmark ? null : gradoMedioProposto(salite),
+      preseMancanti: b.prese.filter((p) => !prese.has(p.id)).length,
+      idxGrado: indiceGrado(b.grado),
+    };
+  });
+  return { utenti, prese, blocchi, perId: new Map(blocchi.map((b) => [b.id, b])) };
+}
+
+export const FILTRI_DEFAULT = Object.freeze({
+  testo: '', gradoMin: '', gradoMax: '', tracciatore: '', stato: 'tutti', soloBenchmark: false, ordina: 'data',
+});
+
+export const ORDINAMENTI = {
+  data: 'Più recenti',
+  'grado-su': 'Grado crescente',
+  'grado-giu': 'Grado decrescente',
+  salite: 'Più salite',
+};
+
+const normalizzaTesto = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+
+export function filtraBlocchi(blocchi, f) {
+  const testo = normalizzaTesto(f.testo);
+  const min = f.gradoMin ? indiceGrado(f.gradoMin) : -Infinity;
+  const max = f.gradoMax ? indiceGrado(f.gradoMax) : Infinity;
+  const out = blocchi.filter((b) => {
+    if (testo && !normalizzaTesto(b.nome).includes(testo)) return false;
+    if (b.idxGrado < min || b.idxGrado > max) return false;
+    if (f.tracciatore && b.tracciatore_id !== f.tracciatore) return false;
+    if (f.soloBenchmark && !b.benchmark) return false;
+    if (f.stato === 'progetti' && !b.progetto) return false;
+    if (f.stato === 'da-fare' && b.salitoDaMe) return false;
+    if (f.stato === 'saliti' && !b.salitoDaMe) return false;
+    return true;
+  });
+  const perData = (a, b) => String(b.creato_il).localeCompare(String(a.creato_il));
+  const confronti = {
+    data: perData,
+    'grado-su': (a, b) => a.idxGrado - b.idxGrado || perData(a, b),
+    'grado-giu': (a, b) => b.idxGrado - a.idxGrado || perData(a, b),
+    salite: (a, b) => b.nSalite - a.nSalite || perData(a, b),
+  };
+  return out.sort(confronti[f.ordina] || perData);
+}
+
+/** Quanti filtri "avanzati" (grado, tracciatore) sono attivi. */
+export function contaFiltriAvanzati(f) {
+  return (f.gradoMin ? 1 : 0) + (f.gradoMax ? 1 : 0) + (f.tracciatore ? 1 : 0);
+}
+
+/** Statistiche di un utente: storico, blocchi saliti per grado, benchmark per grado. */
+export function statisticheUtente(der, utenteId) {
+  const salite = [];
+  for (const b of der.blocchi) for (const sl of b.salite) if (sl.utente_id === utenteId) salite.push({ ...sl, blocco: b });
+  salite.sort(perDataDesc);
+
+  const saliti = new Map();
+  for (const sl of salite) {
+    const x = saliti.get(sl.blocco_id) || { blocco: sl.blocco, flash: false };
+    x.flash = x.flash || sl.flash === true;
+    saliti.set(sl.blocco_id, x);
+  }
+  const perGrado = GRADI.map((grado) => ({ grado, n: 0, flash: 0, benchmark: 0 }));
+  let gradoMax = -1;
+  for (const { blocco, flash } of saliti.values()) {
+    const i = blocco.idxGrado;
+    if (i < 0) continue;
+    perGrado[i].n++;
+    if (flash) perGrado[i].flash++;
+    if (blocco.benchmark) perGrado[i].benchmark++;
+    gradoMax = Math.max(gradoMax, i);
+  }
+  const valori = [...saliti.values()];
+  return {
+    salite,
+    nBlocchi: saliti.size,
+    nFlash: valori.filter((x) => x.flash).length,
+    nBenchmark: valori.filter((x) => x.blocco.benchmark).length,
+    gradoMax: gradoMax >= 0 ? GRADI[gradoMax] : null,
+    perGrado: perGrado.filter((x) => x.n > 0),
+    benchmarkPerGrado: perGrado.filter((x) => x.benchmark > 0),
+    tracciati: der.blocchi.filter((b) => b.tracciatore_id === utenteId).length,
+  };
+}

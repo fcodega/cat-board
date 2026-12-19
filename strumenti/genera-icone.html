@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cat Board · Genera icone</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; background: #111318; color: #e9ebf0; padding: 24px 16px 48px; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 1.5rem; }
+  p { color: #a5adbb; line-height: 1.5; }
+  code { background: #232733; padding: 1px 6px; border-radius: 4px; }
+  .controlli { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin: 20px 0; }
+  label { display: grid; gap: 6px; font-size: .9rem; color: #c8cdd6; }
+  input[type=color] { width: 64px; height: 44px; border: 0; background: none; padding: 0; }
+  input[type=text] { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #3a4050; background: #1b1e26; color: inherit; width: 8em; }
+  button { font: inherit; font-weight: 600; padding: 11px 18px; border-radius: 10px; border: 0; background: #f5a524; color: #1b1300; cursor: pointer; min-height: 44px; }
+  .griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+  figure { margin: 0; background: #1b1e26; border-radius: 12px; padding: 14px; display: grid; gap: 8px; justify-items: center; }
+  figure img { width: 96px; height: 96px; image-rendering: auto; background: repeating-conic-gradient(#2a2e38 0 25%, #20232b 0 50%) 0 0 / 16px 16px; border-radius: 8px; }
+  figcaption { font-size: .85rem; text-align: center; color: #c8cdd6; }
+  figcaption a { color: #f5a524; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🐱 Genera le icone di Cat Board</h1>
+  <p>Scegli il colore di sfondo, poi scarica i file e mettili nella cartella <code>icons/</code> del sito,
+     sostituendo quelli che ci sono. L'emoji viene disegnata con il font del tuo sistema
+     (su Windows è il gatto di Microsoft, su iPhone/Mac quello di Apple).
+     Se cambi colore, aggiorna anche <code>theme_color</code> e <code>background_color</code> in <code>manifest.json</code>.</p>
+
+  <div class="controlli">
+    <label>Colore di sfondo <input type="color" id="colore" value="#1e293b"></label>
+    <label>Codice <input type="text" id="codice" value="#1e293b" spellcheck="false"></label>
+    <label>Emoji <input type="text" id="emoji" value="🐱"></label>
+    <button type="button" id="scarica">Scarica tutte le icone</button>
+  </div>
+
+  <div class="griglia" id="griglia"></div>
+</main>
+
+<script>
+  // Elenco delle icone: nome file, lato in pixel, tipo.
+  //  - "tonda": angoli arrotondati trasparenti (icone generiche e favicon)
+  //  - "piena": quadrato pieno (iOS applica da solo gli angoli; la trasparenza diventerebbe nera)
+  //  - "maskable": quadrato pieno con l'emoji dentro la "zona sicura" (Android la ritaglia a cerchio/goccia)
+  const ICONE = [
+    { file: 'icon-192.png', lato: 192, tipo: 'tonda', scala: 0.7 },
+    { file: 'icon-512.png', lato: 512, tipo: 'tonda', scala: 0.7 },
+    { file: 'icon-maskable-192.png', lato: 192, tipo: 'maskable', scala: 0.54 },
+    { file: 'icon-maskable-512.png', lato: 512, tipo: 'maskable', scala: 0.54 },
+    { file: 'apple-touch-icon.png', lato: 180, tipo: 'piena', scala: 0.68 },
+    { file: 'favicon-32.png', lato: 32, tipo: 'tonda', scala: 0.82 },
+  ];
+
+  function disegna({ lato, tipo, scala }, sfondo, emoji) {
+    const c = document.createElement('canvas');
+    c.width = c.height = lato;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = sfondo;
+    if (tipo === 'tonda') {
+      ctx.beginPath();
+      ctx.roundRect(0, 0, lato, lato, lato * 0.22);
+      ctx.fill();
+    } else {
+      ctx.fillRect(0, 0, lato, lato);
+    }
+    const px = Math.round(lato * scala);
+    ctx.font = `${px}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    const m = ctx.measureText(emoji);
+    // Centra il disegno vero dell'emoji (non la riga di testo)
+    const alto = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+    const y = lato / 2 + alto / 2 - m.actualBoundingBoxDescent;
+    const x = lato / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2;
+    ctx.fillText(emoji, x, y);
+    return c.toDataURL('image/png');
+  }
+
+  /** Usata anche dallo script automatico dev/genera-icone.mjs */
+  window.generaIcone = async function (sfondo, emoji = '🐱') {
+    await document.fonts.ready;
+    const out = {};
+    for (const icona of ICONE) out[icona.file] = disegna(icona, sfondo, emoji);
+    return out;
+  };
+
+  const colore = document.getElementById('colore');
+  const codice = document.getElementById('codice');
+  const emojiInput = document.getElementById('emoji');
+  const griglia = document.getElementById('griglia');
+  let ultime = {};
+
+  async function aggiorna() {
+    ultime = await generaIcone(codice.value, emojiInput.value || '🐱');
+    griglia.innerHTML = ICONE.map((i) => `
+      <figure>
+        <img src="${ultime[i.file]}" alt="">
+        <figcaption>${i.file}<br>${i.lato}×${i.lato} · ${i.tipo}<br>
+          <a href="${ultime[i.file]}" download="${i.file}">scarica</a></figcaption>
+      </figure>`).join('');
+  }
+  colore.addEventListener('input', () => { codice.value = colore.value; aggiorna(); });
+  codice.addEventListener('change', () => { if (/^#[0-9a-f]{6}$/i.test(codice.value)) colore.value = codice.value; aggiorna(); });
+  emojiInput.addEventListener('change', aggiorna);
+  document.getElementById('scarica').addEventListener('click', async () => {
+    for (const i of ICONE) {
+      const a = document.createElement('a');
+      a.href = ultime[i.file];
+      a.download = i.file;
+      a.click();
+      await new Promise((r) => setTimeout(r, 300)); // alcuni browser bloccano download troppo ravvicinati
+    }
+  });
+  aggiorna();
+</script>
+</body>
+</html>

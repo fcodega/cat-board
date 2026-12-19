@@ -1,0 +1,330 @@
+# 🐱 Cat Board
+
+Web app per il pannello d'arrampicata di casa, in stile MoonBoard: blocchi tracciati sulla foto del pannello,
+progetti, salite, benchmark e statistiche. Si usa dallo smartphone e si aggiunge alla schermata Home come un'app.
+
+- **Costo zero**: sito su GitHub Pages, dati in un Google Sheet, "server" in Google Apps Script.
+- **Niente installazioni** per gli amici: basta il link e un PIN.
+- **Veloce**: l'app mostra subito i dati salvati sul telefono e si aggiorna da sola in sottofondo;
+  le modifiche si vedono all'istante e partono verso il server dopo (anche se sei senza rete).
+
+> **Prova subito senza configurare nulla:** apri l'app con `?mock` in fondo all'indirizzo
+> (per esempio `https://TUONOME.github.io/catboard/?mock`). È una demo con dati finti salvati solo nel tuo browser.
+> Utenti demo: **Francesco** (admin) PIN `1234`, **Marco** `1111`, **Giulia** `2222`.
+
+---
+
+## Indice
+
+1. [Prepara il database (Google Sheet + Apps Script)](#1-prepara-il-database-google-sheet--apps-script)
+2. [Crea gli utenti](#2-crea-gli-utenti)
+3. [Pubblica la Web App](#3-pubblica-la-web-app)
+4. [Collega il sito al backend](#4-collega-il-sito-al-backend)
+5. [Pubblica il sito su GitHub Pages](#5-pubblica-il-sito-su-github-pages)
+6. [Aggiungi l'app alla schermata Home](#6-aggiungi-lapp-alla-schermata-home)
+7. [Primo utilizzo: mappa le prese](#7-primo-utilizzo-mappa-le-prese)
+8. [Come si usa](#8-come-si-usa)
+9. [Cambiare la foto del pannello](#9-cambiare-la-foto-del-pannello)
+10. [Cambiare le icone](#10-cambiare-le-icone)
+11. [Limiti noti](#11-limiti-noti)
+12. [Problemi frequenti](#12-problemi-frequenti)
+13. [Per chi programma](#13-per-chi-programma)
+
+---
+
+## 1. Prepara il database (Google Sheet + Apps Script)
+
+Il database è il Google Sheet **"Cat Board DB"**
+([apri](https://docs.google.com/spreadsheets/d/1cn3j_yZe8ueAXXxF6AF3hq-SVdo1F13HLJbgeC6ct1M/edit)).
+
+1. Apri lo Sheet e scegli **Estensioni → Apps Script**. Si apre l'editor in una nuova scheda.
+2. In alto a sinistra clicca su **"Progetto senza titolo"** e rinominalo **Cat Board**.
+3. Nel file `Code.gs` cancella tutto quello che c'è e incolla l'intero contenuto del file
+   [`apps-script/Code.gs`](apps-script/Code.gs) di questo progetto.
+4. Clicca sull'icona del dischetto (**Salva progetto**).
+5. Nella barra in alto, nel menu a tendina delle funzioni, scegli **`setup`** e clicca **▶ Esegui**.
+6. La prima volta Google chiede l'autorizzazione:
+   **Esamina autorizzazioni** → scegli il tuo account → compare *"Google non ha verificato questa app"*
+   → clicca **Avanzate** → **Vai a Cat Board (non sicuro)** → **Consenti**.
+   È normale: l'"app" è lo script che hai appena incollato tu, e lavora solo sul tuo Sheet.
+7. Torna allo Sheet: ora ci sono le schede `utenti`, `sessioni`, `prese`, `blocchi`, `progetti`, `salite`
+   (con le intestazioni in prima riga) e la scheda vuota `Foglio1` è sparita.
+
+`setup` si può rilanciare quando vuoi: crea solo ciò che manca e non tocca le schede che contengono dati.
+
+## 2. Crea gli utenti
+
+1. **Ricarica la pagina dello Sheet**: dopo qualche secondo compare il menu **🐱 Cat Board**.
+2. **🐱 Cat Board → Crea utente…** e rispondi alle tre domande:
+   - il **nome** con cui la persona entrerà nell'app (maiuscole/minuscole non contano);
+   - un **PIN di 4-6 cifre** (meglio 6, vedi [Limiti noti](#11-limiti-noti));
+   - se è **admin** (rispondi *Sì* solo per te).
+3. Ripeti per ogni amico (massimo consigliato: 15).
+
+Nella scheda `utenti` vedrai il nome, ma il PIN è salvato solo come *hash* con *salt* (non è leggibile).
+
+- **Cambiare un PIN**: **🐱 Cat Board → Cambia PIN di un utente…** (l'utente viene scollegato da tutti i telefoni).
+- **Togliere un utente**: elimina la sua riga nella scheda `utenti`. Non potrà più usare l'app.
+- **Senza menu** (alternativa): nell'editor Apps Script scrivi in fondo
+  `function nuovi() { creaUtente('Marco', '123456', false); }`, scegli `nuovi` e premi **▶ Esegui**.
+
+## 3. Pubblica la Web App
+
+1. Nell'editor Apps Script clicca **Esegui il deployment → Nuovo deployment**.
+2. Accanto a "Seleziona tipo" clicca l'ingranaggio ⚙ e scegli **App web**.
+3. Compila così:
+   - **Descrizione**: `Cat Board`
+   - **Esegui come**: **Me** (il tuo indirizzo)
+   - **Chi ha accesso**: **Chiunque**
+4. Clicca **Esegui il deployment** (se lo chiede, autorizza di nuovo come al punto 1.6).
+5. Copia l'**URL dell'app web**: è lungo e finisce con **`/exec`**.
+6. Prova: incolla l'URL nel browser. Deve comparire una riga come
+   `{"ok":true,"app":"Cat Board","versione":"1.0.0"}`.
+
+> ⚠️ **Se in futuro modifichi `Code.gs`**, salvare non basta: vai su
+> **Esegui il deployment → Gestisci deployment**, clicca la **matita** ✏️, in **Versione** scegli
+> **Nuova versione** e clicca **Esegui il deployment**. Così l'URL resta lo stesso.
+> (Un "Nuovo deployment" invece crea un URL diverso, da rimettere in `config.js`.)
+
+## 4. Collega il sito al backend
+
+Apri il file [`config.js`](config.js) e incolla l'URL tra gli apici:
+
+```js
+API_URL: 'https://script.google.com/macros/s/AKfy.../exec',
+```
+
+`config.js` è l'unico file da modificare: contiene anche il percorso della foto del pannello.
+
+## 5. Pubblica il sito su GitHub Pages
+
+GitHub Pages è gratuito: serve un account GitHub (gratis) e un repository **pubblico**.
+
+### Strada facile, dal browser
+
+1. Crea un account su [github.com](https://github.com) (se non ce l'hai).
+2. In alto a destra **+ → New repository**. Nome: `catboard`. Visibilità: **Public**. Clicca **Create repository**.
+3. Nella pagina del repository vuoto clicca il link **uploading an existing file**.
+4. Trascina nella pagina **tutto il contenuto** della cartella del progetto
+   (file e cartelle: `index.html`, `config.js`, `css`, `js`, `img`, `icons`, ecc.,
+   compreso il file `.nojekyll`). Aspetta che finisca il caricamento e clicca **Commit changes**.
+5. Vai su **Settings → Pages**. In *Build and deployment* scegli **Source: Deploy from a branch**,
+   **Branch: `main`** e cartella **`/ (root)`**, poi **Save**.
+6. Dopo 1-2 minuti l'app è online su **`https://TUONOME.github.io/catboard/`**
+   (il link esatto compare in cima alla pagina Settings → Pages).
+
+Per aggiornare un file (per esempio `config.js`): aprilo su GitHub, clicca la matita ✏️, modifica e
+**Commit changes**; oppure ricaricalo con **Add file → Upload files**. Chi ha l'app aperta vedrà
+il messaggio *"È disponibile una nuova versione"* con il pulsante **Aggiorna**.
+
+### Strada da terminale (se hai git e GitHub CLI)
+
+```bash
+git init -b main && git add . && git commit -m "Cat Board"
+gh repo create catboard --public --source . --push
+gh api -X POST repos/{owner}/catboard/pages -f "source[branch]=main" -f "source[path]=/"
+```
+
+Il codice è pubblico, ma **i dati no**: stanno nel tuo Google Sheet, che resta privato.
+L'URL della Web App in `config.js` è visibile, ma senza nome e PIN non si legge né si scrive nulla.
+
+## 6. Aggiungi l'app alla schermata Home
+
+Manda il link `https://TUONOME.github.io/catboard/` agli amici con il loro nome e PIN.
+
+**iPhone (Safari)** — deve essere Safari:
+1. Apri il link.
+2. Tocca il pulsante **Condividi** (il quadrato con la freccia in su).
+3. Scorri e tocca **Aggiungi alla schermata Home** → **Aggiungi**.
+4. Apri Cat Board dall'icona del gatto e **accedi lì** (l'app sulla Home ha una memoria separata da Safari).
+
+**Android (Chrome)**:
+1. Apri il link.
+2. Tocca **⋮** in alto a destra → **Installa app** (o **Aggiungi a schermata Home**) → **Installa**.
+
+Si apre a schermo intero, senza barra del browser. Il login dura 6 mesi su quel telefono.
+
+## 7. Primo utilizzo: mappa le prese
+
+Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto.
+
+> 📸 **Consiglio**: fai la mappatura **dopo** aver messo la foto vera ([punto 9](#9-cambiare-la-foto-del-pannello)).
+> Le posizioni delle prese sono legate alla foto: cambiandola si rimappa da capo e i blocchi già creati
+> perdono le loro prese.
+
+1. Accedi come admin → **Profilo → Mappa prese**.
+2. **Tocca il centro di ogni presa**: compare un cerchio azzurro. Si salva da solo.
+3. Per **spostare** una presa: toccala (diventa rosa) e trascinala. Per **eliminarla**: toccala e premi **Elimina presa**.
+4. **↶ Annulla** torna indietro di un passo. **Azzera** cancella tutta la mappatura (dopo un cambio foto).
+5. Allarga con **due dita** per essere precisi sulle prese piccole. Da computer è ancora più comodo:
+   apri il sito, zoom con la **rotellina del mouse**, clic per aggiungere.
+
+## 8. Come si usa
+
+- **Blocchi**: la lista con grado, nome, tracciatore, data e numero di salite.
+  Badge: **★ B** = benchmark, **✓ Salito** = l'hai salito, **Progetto** = è tra i tuoi progetti.
+  Sotto il grado, **≈6C** è il grado medio proposto da chi l'ha salito (se le proposte sono almeno 2).
+  In alto: ricerca per nome, filtri rapidi (*Tutti, Da fare, Progetti, Saliti, Benchmark*) e,
+  con l'icona dei cursori, filtri per grado e tracciatore e l'ordinamento (data, grado, salite).
+- **Nuovo blocco**: tocca le prese più volte per cambiarne il ruolo:
+  🟢 **partenza** → 🔵 **mano** → 🟡 **piede** → 🔴 **top** → nessuno.
+  Servono 1 o 2 partenze e 1 o 2 top. Poi **Avanti**: nome, grado (scala Font, da 4 a 8C) e note.
+  La bozza resta salvata se esci a metà.
+- **Pagina del blocco**: la foto con le prese colorate (zoom con due dita), **Aggiungi ai progetti**,
+  **Segna salita** (data, flash, grado proposto, nota). Segnare una salita toglie il blocco dai progetti.
+  In **Dettagli e salite** trovi chi l'ha salito e quando, e i pulsanti **Modifica / Elimina**
+  (solo per chi l'ha tracciato e per l'admin) e **Rendi benchmark** (solo admin).
+- **Benchmark**: blocchi "ufficiali" scelti dall'admin. Hanno grado fisso e solo l'admin può modificarli o cancellarli.
+- **Profilo**: blocchi saliti, flash, grado massimo, salite per grado, benchmark saliti per grado,
+  progetti attivi, storico delle salite, pulsante **Esci**.
+- **Indicatore in alto a destra**: compare solo quando serve. *"Salvataggio…"* = sta inviando;
+  *"N in attesa"* = modifiche ancora da inviare; *"Offline · N in attesa"* = niente rete, riprova da solo
+  (oppure toccalo per riprovare subito). Le modifiche in attesa non si perdono chiudendo l'app.
+
+## 9. Cambiare la foto del pannello
+
+1. **Scatta la foto**: frontale e il più possibile dritta, con buona luce, tutto il pannello nell'inquadratura.
+   Ritagliala lasciando solo il pannello (va bene l'editor foto del telefono). Formato verticale.
+2. **Convertila in WebP** (~250 KB):
+   - **senza installare nulla**: apri [`strumenti/converti-foto.html`](strumenti/converti-foto.html)
+     con Chrome o Edge (doppio clic sul file), scegli la foto e clicca **Scarica pannello.webp**;
+   - **oppure con Python**: `pip install pillow` e poi
+     `python strumenti/converti_foto.py foto.jpg -o img/pannello.webp`.
+3. Metti `pannello.webp` nella cartella `img/` del sito e in `config.js` scrivi:
+   ```js
+   FOTO_PANNELLO: 'img/pannello.webp',
+   ```
+4. Pubblica i due file su GitHub (punto 5).
+5. Nell'app, da admin: **Profilo → Mappa prese → Azzera** e rimappa le prese sulla foto nuova.
+
+Se i cerchi delle prese sono troppo grandi o piccoli per la tua foto, cambia `RAGGIO_PRESA` in `config.js`
+(è in percentuale della larghezza della foto; 2.6 di partenza).
+
+## 10. Cambiare le icone
+
+Le icone (gatto 🐱 su sfondo blu notte) sono in `icons/`. Per cambiare il colore di sfondo:
+
+- apri [`strumenti/genera-icone.html`](strumenti/genera-icone.html) con Chrome o Edge, scegli il colore,
+  clicca **Scarica tutte le icone** e sostituisci i file in `icons/`;
+- oppure, con Node.js installato: `node dev/genera-icone.mjs "#7c3aed"`.
+
+Poi metti lo stesso colore in `manifest.json` (`theme_color` e `background_color`) e in `index.html`
+(`<meta name="theme-color">`). Sui telefoni l'icona cambia dopo aver rimosso e riaggiunto l'app alla Home.
+
+## 11. Limiti noti
+
+**Sicurezza del PIN**
+- Un PIN di 4 cifre ha 10.000 combinazioni, uno di 6 ne ha 1.000.000. Contro chi prova a indovinarlo
+  dall'app ci sono due blocchi: dopo **5 PIN sbagliati** quel nome resta bloccato **15 minuti**, e dopo
+  **20 PIN sbagliati in totale** (su qualsiasi nome) si bloccano per 15 minuti tutti i nuovi accessi.
+  Su un singolo nome restano ≈ 480 tentativi al giorno: con 4 cifre un attaccante ostinato potrebbe
+  indovinarlo in qualche settimana, con 6 cifre servirebbero anni. **Usate PIN di 6 cifre**.
+- Gli stessi blocchi si possono usare per dare fastidio: chi sbaglia apposta il PIN di Marco gli impedisce
+  di accedere per 15 minuti (o a tutti, superando il tetto totale). I telefoni già collegati continuano a funzionare.
+- Nello Sheet il PIN è salvato come SHA-256 con salt. Per un PIN così corto questo **non** protegge se qualcuno
+  riesce a leggere lo Sheet: lo si ricava in pochi secondi provando tutte le combinazioni.
+  **Non condividere lo Sheet** e chiedi agli amici di **non usare PIN che usano altrove** (banca, telefono).
+- Il login resta valido 6 mesi sul telefono (token salvato nel browser): chi ha in mano il telefono sbloccato
+  è dentro. "Esci" dal profilo o "Cambia PIN" dal menu dello Sheet lo scollegano. Nella scheda `sessioni`
+  c'è solo l'hash del token, quindi chi legge lo Sheet non può usarlo per entrare.
+- L'URL della Web App è pubblico (sta in `config.js`): chiunque può tentare un login, ma non vedere i dati senza PIN.
+- La Web App gira con il tuo account ("Esegui come: Me") e chiede il permesso di gestire i tuoi Fogli Google.
+  Serve per la costante di riserva con l'ID dello Sheet (`openById`). Se preferisci un permesso più stretto
+  (solo questo Sheet), aggiungi `/** @OnlyCurrentDoc */` come prima riga di `Code.gs` e ripubblica:
+  la costante di riserva smette di servire, ma con lo script collegato allo Sheet non è necessaria.
+
+**Quote e prestazioni di Google Apps Script** (account Gmail gratuito; i valori possono cambiare,
+vedi la [pagina ufficiale delle quote](https://developers.google.com/apps-script/guides/services/quotas))
+- Ogni chiamata impiega di solito 1-2 secondi, a volte 3-5 dopo un periodo di inattività. L'app non te lo fa
+  pesare (cache e scritture ottimistiche), ma il login e il primissimo caricamento aspettano il server.
+- Massimo circa **30 esecuzioni contemporanee** per utente e **6 minuti** per esecuzione: con 15 amici
+  e richieste da pochi secondi siamo molto lontani da questi limiti.
+- Uno Sheet può contenere al massimo 10 milioni di celle: anni di salite.
+- Ogni apertura dell'app scarica tutti i dati (blocchi, salite, prese, utenti). Con qualche migliaio di salite
+  restano poche centinaia di KB; se un giorno diventasse lento si può paginare.
+
+**Altri limiti**
+- Non è in tempo reale: le modifiche degli altri arrivano all'apertura dell'app, quando torna in primo piano,
+  ogni 2 minuti mentre la usi, o con il pulsante ↻ della lista.
+- Se due persone modificano **lo stesso** blocco quasi insieme, vince l'ultima modifica.
+- Se il server rifiuta una modifica fatta offline (per esempio il blocco nel frattempo è stato cancellato),
+  compare un avviso e la modifica viene scartata.
+- Le salite e i progetti cancellati vengono rimossi dallo Sheet; i blocchi cancellati restano nella scheda
+  `blocchi` con `eliminato = TRUE` (cancellazione "soft", recuperabile a mano rimettendo `FALSE`).
+- Su iPhone l'app aggiunta alla Home ha una memoria separata da Safari: bisogna accedere di nuovo lì.
+- Senza rete si possono consultare i dati già scaricati e fare modifiche, che partono al ritorno della rete.
+  Il login e il primo avvio invece richiedono la rete.
+
+## 12. Problemi frequenti
+
+| Problema | Soluzione |
+|---|---|
+| "Backend non ancora configurato" | Manca `API_URL` in `config.js` (punto 4). |
+| "Risposta non valida dal server" al login | La Web App non è pubblicata con **Chi ha accesso: Chiunque**, oppure l'URL non finisce con `/exec`. Rifai il punto 3. |
+| "Manca la scheda …: esegui setup()" | Esegui `setup` dall'editor Apps Script (punto 1.5). |
+| Ho modificato `Code.gs` ma non cambia nulla | Serve una **Nuova versione** del deployment (riquadro ⚠️ al punto 3). |
+| Il sito non si aggiorna dopo aver caricato file nuovi | Aspetta 1-2 minuti (GitHub Pages), poi chiudi e riapri l'app: compare "Nuova versione disponibile" → **Aggiorna**. |
+| "Offline · N in attesa" che non sparisce | Controlla la rete e tocca l'indicatore. Se compare un errore del server, guarda **Esecuzioni** nell'editor Apps Script. |
+| Non vedo il menu 🐱 Cat Board nello Sheet | Ricarica la pagina dello Sheet e aspetta qualche secondo. |
+| Ho perso il PIN da admin | Menu **🐱 Cat Board → Cambia PIN di un utente…** |
+
+Per vedere gli errori del backend: editor Apps Script → menu a sinistra **Esecuzioni**.
+
+## 13. Per chi programma
+
+### Struttura
+
+```
+index.html            pagina unica dell'app (dialog nativi per salita, dettagli blocco, filtri)
+config.js             URL backend, foto del pannello, raggio dei cerchi
+manifest.json, sw.js  PWA: installazione e service worker (stale-while-revalidate)
+css/app.css           stile (mobile-first, tema scuro)
+js/app.js             router (#/...), barra in alto, indicatore di sincronizzazione
+js/dati.js            cache locale + coda di scritture ottimistiche + sincronizzazione con retry
+js/api.js             fetch verso Apps Script (POST text/plain: niente preflight CORS)
+js/logica.js          regole pure: gradi Font, validazione, aggiornamenti ottimistici, filtri, statistiche
+js/pannello.js        foto + cerchi SVG, pinch-zoom/pan/rotellina con Pointer Events (nessuna libreria)
+js/ui.js              escape HTML, date, toast, dialog
+js/viste/*.js         login, lista, blocco, editor, mappa, profilo
+apps-script/Code.gs   backend (incollare nell'editor Apps Script); appsscript.json per chi usa clasp
+img/                  foto del pannello (ora il segnaposto)
+icons/                icone PNG generate da strumenti/genera-icone.html
+strumenti/            generatore di icone, convertitori della foto in WebP
+dev/                  finto Apps Script, backend demo (?mock), server locale, test end-to-end, generatori
+test/                 test automatici (node --test)
+```
+
+Nessuna libreria esterna e nessun build: i file si pubblicano così come sono.
+
+### Come funziona la sincronizzazione
+
+`stato visibile = ultima risposta del server + operazioni ancora in coda`.
+Ogni modifica viene applicata subito in locale (`applicaOp` in `js/logica.js`) e accodata in `localStorage`.
+La coda parte in una sola richiesta `batch` che restituisce anche tutti i dati aggiornati (`getAll`).
+Gli ID di blocchi, salite e prese sono generati dal telefono e il server è **idempotente**
+(ripetere un'operazione già eseguita non crea doppioni), quindi i retry dopo un errore di rete sono sicuri.
+
+### API del backend
+
+Un solo endpoint `doPost`, corpo JSON con `action`:
+`login`, `logout`, `getAll`, `batch`, `createBlock`, `updateBlock`, `deleteBlock`, `toggleProject`
+(con `attivo: true/false`, idempotente), `logSend`, `deleteSend`, `saveHolds` (sostituisce tutta la mappatura),
+`setBenchmark`. Risposte `{ ok: true, ... }` oppure `{ ok: false, codice, errore }`;
+`codice: "TOKEN_NON_VALIDO"` riporta l'app al login. Permessi verificati lato server.
+
+### Provare in locale
+
+Serve Node.js 22 o più recente.
+
+```bash
+node dev/server.mjs        # poi apri http://localhost:8080/?mock
+npm test                   # il vero Code.gs su un finto Sheet + la logica del frontend
+npm run e2e                # test end-to-end con Edge/Chrome headless in emulazione smartphone
+```
+
+La demo `?mock` esegue **il vero `apps-script/Code.gs`** nel browser, sopra un finto Sheet
+(`dev/gas-shim.js`) salvato in `localStorage`, con ritardi simili ad Apps Script e la possibilità di simulare
+l'assenza di rete (Profilo → Strumenti demo). Il finto Sheet imita anche le conversioni automatiche di Google
+(numeri, date, booleani) e le formule, per scovare i bug che si vedrebbero solo in produzione.
+
+La foto segnaposto e le coordinate delle sue prese si rigenerano con `python dev/genera_segnaposto.py`.

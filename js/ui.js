@@ -1,0 +1,174 @@
+/** Piccoli aiuti per il DOM: escape, date, toast, dialog, intestazione. */
+import { GRADI } from './logica.js';
+
+export const $ = (sel, radice = document) => radice.querySelector(sel);
+export const $$ = (sel, radice = document) => [...radice.querySelectorAll(sel)];
+
+const ENTITA = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export const esc = (v) => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, (c) => ENTITA[c]);
+
+const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
+export const ICONE = {
+  indietro: svg('<path d="M15 5l-7 7 7 7"/>'),
+  lista: svg('<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/>'),
+  piu: svg('<path d="M12 5v14M5 12h14"/>', 'stroke-width="2.8"'),
+  utente: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
+  filtri: svg('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
+  aggiorna: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),
+  su: svg('<path d="M6 15l6-6 6 6"/>'),
+  x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  ok: svg('<path d="M5 12.5l4.5 4.5L19 7"/>'),
+  avviso: svg('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>'),
+};
+
+const MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+
+/** "oggi", "ieri", "12 dic", "12 dic 2025" da AAAA-MM-GG o da un timestamp ISO. */
+export function formattaData(v) {
+  if (!v) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(v);
+  if (Number.isNaN(d.getTime())) return '';
+  const oggi = new Date();
+  const giorno = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((giorno(oggi) - giorno(d)) / 864e5);
+  if (diff === 0) return 'oggi';
+  if (diff === 1) return 'ieri';
+  return `${d.getDate()} ${MESI[d.getMonth()]}${d.getFullYear() === oggi.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
+}
+
+export function formattaOra(ms) {
+  if (!ms) return 'mai';
+  const d = new Date(ms);
+  return `${formattaData(d.toISOString())} alle ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** Fascia di colore del grado (bordo della pastiglia). */
+export function classeGrado(g) {
+  const i = GRADI.indexOf(g);
+  if (i < 0) return '';
+  if (i < 4) return 'g1';   // 4 – 5+
+  if (i < 8) return 'g2';   // 6A – 6B+
+  if (i < 12) return 'g3';  // 6C – 7A+
+  if (i < 16) return 'g4';  // 7B – 7C+
+  return 'g5';              // 8A – 8C
+}
+
+export function opzioniGradi(etichettaVuota) {
+  const vuota = etichettaVuota ? `<option value="">${esc(etichettaVuota)}</option>` : '';
+  return vuota + GRADI.map((g) => `<option value="${g}">${g}</option>`).join('');
+}
+
+/** Riempie tutte le <select data-gradi="..."> con la scala Font. */
+export function preparaSelectGradi() {
+  for (const sel of $$('select[data-gradi]')) sel.innerHTML = opzioniGradi(sel.dataset.gradi);
+}
+
+/* ---------- Intestazione ---------- */
+
+let destinazioneIndietro = null;
+export function impostaHeader({ titolo = 'Cat Board', indietro = null, azioni = '' } = {}) {
+  $('#titolo').textContent = titolo;
+  const btn = $('#btn-indietro');
+  btn.hidden = !indietro;
+  $('#logo').hidden = !!indietro;
+  destinazioneIndietro = indietro;
+  $('#azioni-header').innerHTML = azioni;
+}
+export const getDestinazioneIndietro = () => destinazioneIndietro;
+
+/* ---------- Toast ---------- */
+
+export function toast(testo, { tipo = 'info', durata = 3500, azione = null } = {}) {
+  const el = document.createElement('div');
+  el.className = `toast ${tipo}`;
+  const span = document.createElement('span');
+  span.textContent = testo;
+  el.append(span);
+  const chiudi = () => {
+    el.classList.add('esce');
+    setTimeout(() => el.remove(), 220);
+  };
+  if (azione) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-azione';
+    b.textContent = azione.testo;
+    b.addEventListener('click', () => { chiudi(); azione.fn(); });
+    el.append(b);
+  }
+  const area = $('#toast');
+  area.append(el);
+  // Al massimo 3 messaggi insieme: i più vecchi lasciano il posto
+  const visibili = [...area.children].filter((t) => !t.classList.contains('esce'));
+  for (const vecchio of visibili.slice(0, -3)) vecchio.remove();
+  if (durata) setTimeout(chiudi, durata);
+  return chiudi;
+}
+
+/* ---------- Dialog ---------- */
+
+export function conferma({ titolo, testo = '', ok = 'OK', pericolo = false }) {
+  const dlg = $('#dlg-conferma');
+  $('#dlg-conferma-titolo').textContent = titolo;
+  $('#dlg-conferma-testo').textContent = testo;
+  const b = $('#dlg-conferma-ok');
+  b.textContent = ok;
+  b.className = `btn ${pericolo ? 'pericolo-pieno' : 'primario'}`;
+  return new Promise((risolvi) => {
+    dlg.returnValue = '';
+    dlg.addEventListener('close', () => risolvi(dlg.returnValue === 'si'), { once: true });
+    dlg.showModal();
+  });
+}
+
+function leggiValori(form) {
+  const v = {};
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    v[el.name] = el.type === 'checkbox' ? el.checked : el.value;
+  }
+  return v;
+}
+
+/**
+ * Apre un dialog con <form method="dialog">, precompila i campi e
+ * restituisce { azione, valori } alla chiusura. "valida" può tenere aperto il dialog.
+ */
+export function apriModulo(dlg, { valori = {}, valida = null, prepara = null } = {}) {
+  const form = dlg.querySelector('form');
+  form.reset();
+  for (const [nome, valore] of Object.entries(valori)) {
+    const campo = form.elements[nome];
+    if (!campo) continue;
+    if (campo.type === 'checkbox') campo.checked = !!valore;
+    else campo.value = valore === null || valore === undefined ? '' : valore;
+  }
+  const boxErrori = form.querySelector('.errori');
+  if (boxErrori) boxErrori.textContent = '';
+  if (prepara) prepara(form);
+  return new Promise((risolvi) => {
+    const alInvio = (e) => {
+      if (!e.submitter || e.submitter.value !== 'ok' || !valida) return;
+      const errori = valida(leggiValori(form));
+      if (errori.length) {
+        e.preventDefault();
+        if (boxErrori) boxErrori.textContent = errori.join(' ');
+      }
+    };
+    form.addEventListener('submit', alInvio);
+    dlg.returnValue = '';
+    dlg.addEventListener('close', () => {
+      form.removeEventListener('submit', alInvio);
+      const azione = dlg.returnValue || '';
+      dlg.returnValue = '';
+      risolvi({ azione, valori: leggiValori(form) });
+    }, { once: true });
+    dlg.showModal();
+  });
+}
+
+/** Chiude eventuali dialog aperti (es. cambiando pagina con il tasto indietro). */
+export function chiudiDialog() {
+  for (const d of $$('dialog[open]')) d.close();
+}

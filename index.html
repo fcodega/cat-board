@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Cat Board</title>
+  <meta name="description" content="Cat Board: blocchi, progetti e salite sul pannello d'arrampicata di casa.">
+  <meta name="theme-color" content="#1e293b">
+  <meta name="color-scheme" content="dark">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Cat Board">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="modulepreload" href="js/app.js">
+  <link rel="modulepreload" href="js/dati.js">
+  <link rel="modulepreload" href="js/api.js">
+  <link rel="modulepreload" href="js/logica.js">
+  <link rel="modulepreload" href="js/ui.js">
+  <link rel="modulepreload" href="js/pannello.js">
+  <link rel="modulepreload" href="js/viste/lista.js">
+  <link rel="modulepreload" href="js/viste/blocco.js">
+  <script src="config.js"></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body class="senza-barre">
+  <header class="barra-alta">
+    <button type="button" class="btn-icona" id="btn-indietro" aria-label="Indietro" hidden></button>
+    <span class="logo" id="logo" aria-hidden="true">🐱</span>
+    <h1 class="titolo" id="titolo">Cat Board</h1>
+    <button type="button" class="sync" id="indicatore-sync" hidden></button>
+    <div class="azioni-header" id="azioni-header"></div>
+  </header>
+
+  <main id="vista" tabindex="-1">
+    <p class="caricamento">Caricamento…</p>
+  </main>
+
+  <nav class="barra-tab" id="barra-tab" aria-label="Sezioni">
+    <a href="#/blocchi" data-tab="blocchi"><span class="tab-icona" data-icona="lista"></span><span>Blocchi</span></a>
+    <a href="#/nuovo" data-tab="nuovo"><span class="tab-icona tab-nuovo" data-icona="piu"></span><span>Nuovo</span></a>
+    <a href="#/profilo" data-tab="profilo"><span class="tab-icona" data-icona="utente"></span><span>Profilo</span></a>
+  </nav>
+
+  <div class="toast-area" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Conferma generica -->
+  <dialog id="dlg-conferma" aria-labelledby="dlg-conferma-titolo" aria-describedby="dlg-conferma-testo">
+    <form method="dialog" class="modulo">
+      <h1 id="dlg-conferma-titolo">Sei sicuro?</h1>
+      <p id="dlg-conferma-testo" class="dlg-testo"></p>
+      <div class="azioni-dlg">
+        <button value="si" class="btn primario" id="dlg-conferma-ok">OK</button>
+        <button value="no" class="btn" autofocus>Annulla</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Dettagli blocco (secondo passo della creazione/modifica) -->
+  <dialog id="dlg-blocco" aria-labelledby="dlg-blocco-titolo">
+    <form method="dialog" class="modulo">
+      <h1 id="dlg-blocco-titolo">Dettagli del blocco</h1>
+      <label>Nome
+        <input name="nome" maxlength="60" required autocomplete="off" enterkeyhint="next" autofocus>
+      </label>
+      <label>Grado (scala Font)
+        <select name="grado" required data-gradi="Scegli il grado…"></select>
+      </label>
+      <label>Note e descrizione
+        <textarea name="note" maxlength="500" rows="3" placeholder="Facoltative: partenza seduta, regole, beta…"></textarea>
+      </label>
+      <p class="errori" role="alert"></p>
+      <div class="azioni-dlg">
+        <button value="ok" class="btn primario">Salva blocco</button>
+        <button value="annulla" class="btn" formnovalidate>Torna alle prese</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Segna salita -->
+  <dialog id="dlg-salita" aria-labelledby="dlg-salita-titolo">
+    <form method="dialog" class="modulo">
+      <h1 id="dlg-salita-titolo">Segna salita</h1>
+      <p class="dlg-testo" data-campo="blocco"></p>
+      <label>Data
+        <input type="date" name="data" required>
+      </label>
+      <label class="spunta">
+        <input type="checkbox" name="flash">
+        <span>Flash ⚡ <small>(al primo tentativo)</small></span>
+      </label>
+      <label>Grado che proponi
+        <select name="grado_proposto" data-gradi="Nessuna proposta"></select>
+      </label>
+      <p class="dlg-testo piccolo" data-campo="nota-benchmark" hidden>È un benchmark: il suo grado resta quello ufficiale.</p>
+      <label>Nota
+        <textarea name="nota" maxlength="300" rows="2" placeholder="Facoltativa"></textarea>
+      </label>
+      <p class="errori" role="alert"></p>
+      <div class="azioni-dlg">
+        <button value="ok" class="btn primario">Salva salita</button>
+        <button value="annulla" class="btn" formnovalidate>Annulla</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Filtri lista -->
+  <dialog id="dlg-filtri" aria-labelledby="dlg-filtri-titolo">
+    <form method="dialog" class="modulo">
+      <h1 id="dlg-filtri-titolo">Filtri e ordinamento</h1>
+      <div class="due-colonne">
+        <label>Grado da
+          <select name="gradoMin" data-gradi="Qualsiasi"></select>
+        </label>
+        <label>Grado a
+          <select name="gradoMax" data-gradi="Qualsiasi"></select>
+        </label>
+      </div>
+      <label>Tracciatore
+        <select name="tracciatore"></select>
+      </label>
+      <label>Ordina per
+        <select name="ordina"></select>
+      </label>
+      <div class="azioni-dlg">
+        <button value="ok" class="btn primario">Applica</button>
+        <button value="azzera" class="btn" formnovalidate>Azzera filtri</button>
+      </div>
+    </form>
+  </dialog>
+
+  <noscript><p class="caricamento">Cat Board ha bisogno di JavaScript.</p></noscript>
+</body>
+</html>

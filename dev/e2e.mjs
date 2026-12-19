@@ -1,0 +1,363 @@
+/**
+ * Test end-to-end di Cat Board in modalità demo (?mock), su Edge/Chrome headless
+ * in emulazione smartphone (390×844, touch). Usa tocchi veri sul pannello.
+ *
+ *   node dev/e2e.mjs [cartella-screenshot]
+ */
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { avviaServer } from './server.mjs';
+import { avviaBrowser } from './cdp.mjs';
+
+const CARTELLA = process.argv[2] || 'dev/e2e-screenshot';
+mkdirSync(CARTELLA, { recursive: true });
+const PRESE = JSON.parse(readFileSync(new URL('./prese-segnaposto.json', import.meta.url), 'utf8'));
+const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const server = await avviaServer(0);
+const BASE = `http://127.0.0.1:${server.address().port}`;
+const browser = await avviaBrowser();
+let p;
+let passi = 0;
+
+async function attendi(espressione, { timeout = 8000, messaggio = espressione } = {}) {
+  const fine = Date.now() + timeout;
+  for (;;) {
+    const v = await p.valuta(espressione).catch(() => null);
+    if (v) return v;
+    if (Date.now() > fine) throw new Error(`Timeout: ${messaggio}`);
+    await pausa(80);
+  }
+}
+async function touch(type, punti) {
+  await p.cmd('Input.dispatchTouchEvent', { type, touchPoints: punti.map((pt, i) => ({ x: pt.x, y: pt.y, id: i + 1, radiusX: 4, radiusY: 4 })) });
+}
+async function tocca(pt) {
+  await touch('touchStart', [pt]);
+  await pausa(30);
+  await touch('touchEnd', []);
+  await pausa(90);
+}
+const clic = (sel) => p.valuta(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) throw new Error('manca ${sel.replace(/'/g, '')}'); el.click(); return true; })()`);
+const testo = (sel) => p.valuta(`document.querySelector(${JSON.stringify(sel)})?.textContent?.trim() ?? null`);
+const conta = (sel) => p.valuta(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+const imposta = (sel, valore) => p.valuta(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.value = ${JSON.stringify(valore)}; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+const posPresa = (presa) => p.valuta(`(() => { const r = document.querySelector('.pannello-stage img').getBoundingClientRect(); return { x: r.left + ${presa.x} / 100 * r.width, y: r.top + ${presa.y} / 100 * r.height }; })()`);
+const vai = (hash) => p.valuta(`location.hash = ${JSON.stringify(hash)}; true`);
+const riapri = async (hash) => { await vai(hash); await pausa(50); await p.ricarica(); };
+const codaVuota = () => attendi(`(() => { const c = JSON.parse(localStorage.getItem('cb.coda') || '{"ops":[]}'); return c.ops.length === 0 && document.getElementById('indicatore-sync').hidden; })()`, { timeout: 10000, messaggio: 'coda sincronizzata' });
+const dbMock = () => p.valuta(`JSON.parse(localStorage.getItem('cb.mock.db'))`);
+const righe = (db, nome) => db.fogli.find((f) => f.nome === nome).celle.slice(1).filter((r) => r && r.some((v) => v !== ''));
+
+async function passo(nome, fn) {
+  passi++;
+  const etichetta = `${String(passi).padStart(2, '0')}-${nome}`;
+  try {
+    await fn();
+    console.log(`✔ ${nome}`);
+  } catch (e) {
+    await p.screenshot(join(CARTELLA, `ERRORE-${etichetta}.png`)).catch(() => {});
+    console.log(`✖ ${nome}\n   ${e.message}`);
+    console.log(p.console.slice(-15).join('\n'));
+    throw e;
+  }
+}
+const scatta = (nome) => p.screenshot(join(CARTELLA, `${nome}.png`));
+
+async function nuovaPaginaTelefono() {
+  p = await browser.nuovaPagina();
+  await p.cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await p.cmd('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+}
+
+try {
+  await nuovaPaginaTelefono();
+  await p.vai(`${BASE}/?mock&nosw#/login`);
+
+  await passo('login con PIN sbagliato mostra errore', async () => {
+    await attendi(`!!document.querySelector('#f-login')`);
+    await scatta('01-login');
+    await imposta('#login-nome', 'Francesco');
+    await imposta('#login-pin', '9999');
+    await clic('#login-invia');
+    await attendi(`document.querySelector('#login-errore').textContent.includes('errati')`);
+  });
+
+  await passo('login admin e lista dei blocchi demo', async () => {
+    await imposta('#login-pin', '1234');
+    await clic('#login-invia');
+    await attendi(`document.querySelectorAll('.lista-blocchi .voce').length === 5`);
+    assert.equal(await testo('#conteggio'), '5 blocchi · Più recenti');
+    assert.equal(await conta('.lista-blocchi .badge.bench'), 2);
+    await scatta('02-lista');
+  });
+
+  await passo('filtri: benchmark, ricerca, grado', async () => {
+    await clic('[data-bench]');
+    assert.equal(await conta('.lista-blocchi .voce'), 2);
+    await clic('[data-bench]');
+    await imposta('#cerca', 'gatto');
+    assert.equal(await conta('.lista-blocchi .voce'), 2);
+    await imposta('#cerca', '');
+    await clic('#btn-filtri');
+    await attendi(`document.querySelector('#dlg-filtri').open`);
+    await imposta('#dlg-filtri [name=gradoMin]', '6C');
+    await imposta('#dlg-filtri [name=ordina]', 'grado-giu');
+    await clic('#dlg-filtri button[value=ok]');
+    await attendi(`document.querySelectorAll('.lista-blocchi .voce').length === 3`);
+    assert.match(await testo('.lista-blocchi .voce .grado'), /^7B/);
+    await clic('#btn-filtri');
+    await clic('#dlg-filtri button[value=azzera]');
+    await attendi(`document.querySelectorAll('.lista-blocchi .voce').length === 5`);
+  });
+
+  await passo('vista blocco con le prese evidenziate', async () => {
+    await vai('#/blocco/bdemo3');
+    await attendi(`document.querySelectorAll('.g-anelli circle').length > 3`);
+    await attendi(`document.querySelector('.pannello-stage img').complete`);
+    assert.equal(await testo('#titolo'), 'Fusa sul tetto');
+    assert.equal(await conta('.g-anelli .c-partenza'), 1);
+    assert.equal(await conta('.g-anelli .c-top'), 1);
+    assert.ok((await testo('.info-testa h2')).includes('Benchmark'));
+    await pausa(200);
+    await scatta('03-blocco');
+  });
+
+  await passo('pinch-zoom con due dita e pulsante "adatta"', async () => {
+    const r = await p.valuta(`(() => { const r = document.querySelector('.pannello').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await touch('touchStart', [{ x: r.x - 30, y: r.y }, { x: r.x + 30, y: r.y }]);
+    for (let i = 1; i <= 10; i++) {
+      await touch('touchMove', [{ x: r.x - 30 - i * 10, y: r.y - i * 3 }, { x: r.x + 30 + i * 10, y: r.y + i * 3 }]);
+      await pausa(16);
+    }
+    await touch('touchEnd', []);
+    await pausa(100);
+    const scala = await p.valuta(`Number(/scale\\(([\\d.]+)\\)/.exec(document.querySelector('.pannello-stage').style.transform)[1])`);
+    assert.ok(scala > 3, `scala dopo il pinch: ${scala}`);
+    // spostamento con un dito
+    const prima = await p.valuta(`document.querySelector('.pannello-stage').style.transform`);
+    await touch('touchStart', [{ x: r.x, y: r.y }]);
+    for (let i = 1; i <= 5; i++) { await touch('touchMove', [{ x: r.x + i * 15, y: r.y + i * 10 }]); await pausa(16); }
+    await touch('touchEnd', []);
+    await pausa(60);
+    assert.notEqual(await p.valuta(`document.querySelector('.pannello-stage').style.transform`), prima);
+    await scatta('04-zoom');
+    await clic('[data-zoom=reset]');
+    await pausa(350);
+    const dopo = await p.valuta(`Number(/scale\\(([\\d.]+)\\)/.exec(document.querySelector('.pannello-stage').style.transform)[1])`);
+    assert.equal(dopo, 1);
+  });
+
+  let nuovoId;
+  await passo('creazione blocco toccando le prese', async () => {
+    await vai('#/nuovo');
+    await attendi(`document.querySelectorAll('.g-libere circle').length > 100`);
+    await attendi(`document.querySelector('.pannello-stage img').complete`);
+    await pausa(150);
+    const muro = PRESE.filter((x) => x.y < 88 && x.x > 30 && x.x < 70).sort((a, b) => b.y - a.y);
+    const kick = PRESE.filter((x) => x.y >= 88);
+    const partenza = muro[0];
+    const mani = [muro[5], muro[10], muro[15]];
+    const piede = kick[3];
+    const top = muro[muro.length - 1];
+    const toccaN = async (presa, n) => { const pt = await posPresa(presa); for (let i = 0; i < n; i++) await tocca(pt); };
+    await toccaN(partenza, 1);
+    for (const m of mani) await toccaN(m, 2);
+    await toccaN(piede, 3);
+    await toccaN(top, 4);
+    const cont = await testo('#contatori');
+    assert.match(cont, /Partenza 1\/2/);
+    assert.match(cont, /Mani 3/);
+    assert.match(cont, /Piedi 1/);
+    assert.match(cont, /Top 1\/2/);
+    // un tocco in più sulla partenza la trasforma in mano
+    await toccaN(partenza, 1);
+    assert.match(await testo('#contatori'), /Partenza 0\/2/);
+    await clic('#avanti');
+    await attendi(`document.querySelector('.toast.errore')`);
+    await toccaN(partenza, 4); // mano → piede → top?? no: mano→piede→top→nessuna→partenza
+    assert.match(await testo('#contatori'), /Partenza 1\/2/);
+    await scatta('05-editor');
+    await clic('#avanti');
+    await attendi(`document.querySelector('#dlg-blocco').open`);
+    await clic('#dlg-blocco button[value=ok]');
+    await pausa(150);
+    assert.ok(await p.valuta(`document.querySelector('#dlg-blocco').open && !document.querySelector('#dlg-blocco [name=nome]').validity.valid`),
+      'senza nome il dialog resta aperto');
+    await imposta('#dlg-blocco [name=nome]', 'Test E2E');
+    await imposta('#dlg-blocco [name=grado]', '6B');
+    await imposta('#dlg-blocco [name=note]', 'Creato dal test');
+    await scatta('06-dettagli');
+    await clic('#dlg-blocco button[value=ok]');
+    await attendi(`location.hash.startsWith('#/blocco/b')`);
+    nuovoId = (await p.valuta('location.hash')).split('/')[2];
+    assert.equal(await testo('#titolo'), 'Test E2E');
+    assert.equal(await conta('.g-anelli circle'), 6);
+    await codaVuota();
+    const db = await dbMock();
+    const riga = righe(db, 'blocchi').find((x) => x[0] === nuovoId);
+    assert.ok(riga, 'il blocco è nello Sheet finto');
+    assert.equal(riga[2], '6B');
+    assert.equal(JSON.parse(riga[4]).length, 6);
+  });
+
+  await passo('progetto e segna salita (che toglie il progetto)', async () => {
+    await clic('[data-azione=progetto]');
+    await attendi(`document.querySelector('[data-azione=progetto]').getAttribute('aria-pressed') === 'true'`);
+    await clic('[data-azione=salita]');
+    await attendi(`document.querySelector('#dlg-salita').open`);
+    assert.equal(await p.valuta(`document.querySelector('#dlg-salita [name=data]').value.length`), 10);
+    await p.valuta(`document.querySelector('#dlg-salita [name=flash]').checked = true`);
+    await imposta('#dlg-salita [name=grado_proposto]', '6B+');
+    await clic('#dlg-salita button[value=ok]');
+    await attendi(`document.querySelectorAll('.elenco-salite li').length === 1`);
+    assert.equal(await p.valuta(`document.querySelector('[data-azione=progetto]').getAttribute('aria-pressed')`), 'false');
+    await codaVuota();
+    const db = await dbMock();
+    assert.equal(righe(db, 'salite').filter((x) => x[2] === nuovoId).length, 1);
+    assert.equal(righe(db, 'progetti').filter((x) => x[1] === nuovoId).length, 0);
+    await clic('[data-azione=espandi]');
+    await pausa(300);
+    await scatta('07-blocco-salito');
+  });
+
+  await passo('offline: la modifica resta in coda e parte al ritorno online', async () => {
+    await p.valuta(`import('./dev/mock-backend.js').then((m) => m.impostaOffline(true))`);
+    await vai('#/blocco/bdemo2');
+    await attendi(`document.querySelector('[data-azione=progetto]')`);
+    await clic('[data-azione=progetto]');
+    await attendi(`document.querySelector('#indicatore-sync').dataset.fase === 'errore'`, { timeout: 6000 });
+    assert.match(await testo('#indicatore-sync'), /Offline · 1 in attesa/);
+    assert.equal(await p.valuta(`document.querySelector('[data-azione=progetto]').getAttribute('aria-pressed')`), 'true');
+    await scatta('08-offline');
+    // ricaricando la pagina la modifica in coda non si perde
+    await riapri('#/blocco/bdemo2');
+    await attendi(`document.querySelector('[data-azione=progetto]')?.getAttribute('aria-pressed') === 'true'`);
+    await p.valuta(`import('./dev/mock-backend.js').then((m) => m.impostaOffline(false))`);
+    await clic('#indicatore-sync');
+    await codaVuota();
+    const db = await dbMock();
+    assert.equal(righe(db, 'progetti').filter((x) => x[1] === 'bdemo2').length, 1);
+  });
+
+  await passo('avvio istantaneo dalla cache', async () => {
+    await riapri('#/blocchi');
+    // il finto server risponde dopo ≥350 ms: la lista deve esserci prima
+    const subito = await attendi(`document.querySelectorAll('.lista-blocchi .voce').length`, { timeout: 300 });
+    assert.equal(subito, 6);
+  });
+
+  await passo('mappatura: aggiunta, selezione, trascinamento, annulla', async () => {
+    await vai('#/mappa');
+    await attendi(`document.querySelectorAll('.g-anelli .c-mappa').length > 100`);
+    await attendi(`document.querySelector('.pannello-stage img').complete`);
+    await pausa(150);
+    const n0 = PRESE.length;
+    assert.equal(await testo('#titolo'), `Mappa prese (${n0})`);
+    // punto della foto più lontano da tutte le prese
+    let vuoto = null;
+    for (let x = 5; x <= 95; x += 2.5) {
+      for (let y = 5; y <= 85; y += 2.5) {
+        const d = Math.min(...PRESE.map((q) => Math.hypot((q.x - x) * 3, (q.y - y) * 4)));
+        if (!vuoto || d > vuoto.d) vuoto = { x, y, d };
+      }
+    }
+    await tocca(await posPresa(vuoto));
+    assert.equal(await testo('#titolo'), `Mappa prese (${n0 + 1})`);
+    const presa = PRESE[20];
+    const pt = await posPresa(presa);
+    await tocca(pt);
+    assert.equal(await conta('.g-sel .c-sel'), 1);
+    const cx0 = Number(await p.valuta(`document.querySelector('.g-sel .c-sel').getAttribute('cx')`));
+    await touch('touchStart', [pt]);
+    for (let i = 1; i <= 6; i++) { await touch('touchMove', [{ x: pt.x + i * 6, y: pt.y }]); await pausa(16); }
+    await touch('touchEnd', []);
+    await pausa(80);
+    const cx1 = Number(await p.valuta(`document.querySelector('.g-sel .c-sel').getAttribute('cx')`));
+    assert.ok(cx1 - cx0 > 5, `presa spostata di ${cx1 - cx0}%`);
+    await scatta('09-mappa');
+    await clic('#annulla');
+    const cx2 = Number(await p.valuta(`document.querySelector('.g-sel .c-sel').getAttribute('cx')`));
+    assert.ok(Math.abs(cx2 - cx0) < 0.01, 'annulla riporta la presa al suo posto');
+    await clic('#annulla');
+    assert.equal(await testo('#titolo'), `Mappa prese (${n0})`);
+    await vai('#/profilo');
+    await codaVuota();
+    assert.equal(righe(await dbMock(), 'prese').length, n0);
+  });
+
+  await passo('profilo con statistiche', async () => {
+    await attendi(`document.querySelector('.profilo')`);
+    assert.match(await testo('.tessere'), /blocchi saliti/);
+    assert.ok(await conta('.barre li') >= 3);
+    await scatta('10-profilo');
+  });
+
+  await passo('permessi lato interfaccia per un utente normale', async () => {
+    await p.valuta(`['cb.sessione', 'cb.server', 'cb.coda'].forEach((k) => localStorage.removeItem(k)); true`);
+    await riapri('#/login');
+    await attendi(`!!document.querySelector('#f-login')`);
+    await imposta('#login-nome', 'marco');
+    await imposta('#login-pin', '1111');
+    await clic('#login-invia');
+    await attendi(`document.querySelectorAll('.lista-blocchi .voce').length === 6`);
+    await vai('#/blocco/bdemo3');
+    await attendi(`document.querySelector('.info-testa')`);
+    assert.equal(await conta('a[href^="#/modifica"]'), 0, 'niente Modifica sui blocchi altrui');
+    assert.equal(await conta('[data-azione=benchmark]'), 0);
+    await vai('#/blocco/bdemo1');
+    await attendi(`document.querySelector('.info-testa')`);
+    assert.equal(await conta('a[href^="#/modifica"]'), 0, 'niente Modifica sul proprio benchmark');
+    assert.match(await testo('.info-dettagli'), /solo l'admin/);
+    await vai('#/modifica/bdemo1');
+    await attendi(`document.querySelector('.messaggio')`);
+    assert.match(await testo('.messaggio'), /benchmark/);
+    await vai('#/mappa');
+    await attendi(`document.querySelector('.messaggio')`);
+    assert.match(await testo('.messaggio'), /Solo l'admin/);
+    await vai('#/blocco/bdemo4');
+    await attendi(`document.querySelector('.info-testa')`);
+    assert.equal(await conta('a[href^="#/modifica"]'), 1, 'Modifica sul proprio blocco');
+  });
+
+  await passo('sessione scaduta: si torna al login', async () => {
+    await p.valuta(`(() => { const s = JSON.parse(localStorage.getItem('cb.sessione')); s.token = 'f'.repeat(64); localStorage.setItem('cb.sessione', JSON.stringify(s)); return true; })()`);
+    await riapri('#/blocchi');
+    await attendi(`location.hash === '#/login' && document.querySelector('#login-errore').textContent.includes('Sessione scaduta')`);
+    assert.equal(await p.valuta(`document.querySelector('#login-nome').value`), 'Marco');
+  });
+
+  await passo('nessun errore JavaScript in console', async () => {
+    const errori = p.console.filter((r) => r.startsWith('[eccezione]') || r.startsWith('[error]'));
+    assert.deepEqual(errori, []);
+  });
+
+  // --- Service worker: dopo la prima visita l'app si apre anche offline ---
+  await nuovaPaginaTelefono();
+  await passo('service worker: l\'app si apre offline dalla cache', async () => {
+    await p.vai(`${BASE}/?mock#/login`);
+    await attendi(`navigator.serviceWorker.controller !== null`, { timeout: 10000, messaggio: 'service worker attivo' });
+    await imposta('#login-nome', 'Giulia');
+    await imposta('#login-pin', '2222');
+    await clic('#login-invia');
+    await attendi(`document.querySelectorAll('.lista-blocchi .voce').length === 6`);
+    await vai('#/blocco/bdemo2');
+    await attendi(`document.querySelector('.pannello-stage img')?.naturalWidth > 0`);
+    await pausa(500);
+    // Spengo il server: da qui in poi la rete non risponde più
+    server.closeAllConnections();
+    server.close();
+    await riapri('#/blocchi');
+    await attendi(`document.querySelectorAll('.lista-blocchi .voce').length === 6`, { messaggio: 'lista dalla cache offline' });
+    await vai('#/blocco/bdemo2');
+    await attendi(`document.querySelector('.pannello-stage img')?.naturalWidth > 0`, { messaggio: 'foto dalla cache offline' });
+    await attendi(`document.querySelector('#indicatore-sync').dataset.fase === 'errore'`, { timeout: 6000 });
+    await scatta('11-offline-sw');
+  });
+
+  console.log(`\nTutti i ${passi} passi superati. Screenshot in ${CARTELLA}`);
+} finally {
+  await browser.chiudi();
+  server.close();
+}

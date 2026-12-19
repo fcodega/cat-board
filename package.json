@@ -1,0 +1,11 @@
+{
+  "name": "cat-board",
+  "private": true,
+  "description": "Cat Board: web app per il pannello d'arrampicata. Questo file serve solo per test e sviluppo locale, il sito non ha build.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/",
+    "dev": "node dev/server.mjs",
+    "e2e": "node dev/e2e.mjs"
+  }
+}

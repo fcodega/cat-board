@@ -1,0 +1,150 @@
+import * as dati from '../dati.js';
+import { MOCK, strumentiMock } from '../api.js';
+import { statisticheUtente } from '../logica.js';
+import { esc, formattaData, formattaOra, impostaHeader, conferma, toast } from '../ui.js';
+import { voceBlocco } from './lista.js';
+
+function barre(righe, campo, extra = () => '') {
+  const max = Math.max(1, ...righe.map((r) => r[campo]));
+  return `<ul class="barre">${righe.map((r) => `
+    <li>
+      <span class="etichetta">${esc(r.grado)}</span>
+      <span class="traccia" aria-hidden="true"><span class="riempi" style="width:${(r[campo] / max) * 100}%"></span></span>
+      <span class="num">${r[campo]}${extra(r)}</span>
+    </li>`).join('')}</ul>`;
+}
+
+export function monta(main) {
+  impostaHeader({ titolo: 'Il mio profilo' });
+  let offlineDemo = false;
+
+  async function render() {
+    const me = dati.getMe();
+    if (!me) return;
+    const der = dati.getDerivato();
+    const st = statisticheUtente(der, me.id);
+    const progetti = der.blocchi.filter((b) => b.progetto);
+    const sync = dati.getSync();
+    main.innerHTML = `
+      <div class="profilo">
+        <div class="profilo-testa">
+          <span class="avatar" aria-hidden="true">${esc(me.nome.slice(0, 1).toUpperCase())}</span>
+          <div><h2>${esc(me.nome)}</h2>${me.admin ? '<span class="badge admin">Admin</span>' : ''}</div>
+        </div>
+
+        <div class="tessere">
+          <div class="tessera"><b>${st.nBlocchi}</b><span>blocchi saliti</span></div>
+          <div class="tessera"><b>${st.nFlash}</b><span>flash ⚡</span></div>
+          <div class="tessera"><b>${st.gradoMax || '–'}</b><span>grado massimo</span></div>
+          <div class="tessera"><b>${st.nBenchmark}</b><span>benchmark saliti</span></div>
+        </div>
+
+        <section class="sezione" aria-labelledby="t-grado">
+          <h2 id="t-grado">Salite per grado</h2>
+          ${st.perGrado.length
+            ? barre(st.perGrado, 'n', (r) => (r.flash ? ` <small>(${r.flash}⚡)</small>` : ''))
+            : '<p class="testo-tenue">Ancora nessuna salita registrata.</p>'}
+        </section>
+
+        <section class="sezione" aria-labelledby="t-bench">
+          <h2 id="t-bench">★ Benchmark saliti per grado</h2>
+          ${st.benchmarkPerGrado.length
+            ? barre(st.benchmarkPerGrado, 'benchmark')
+            : '<p class="testo-tenue">Nessun benchmark salito per ora.</p>'}
+        </section>
+
+        <section class="sezione" aria-labelledby="t-progetti">
+          <h2 id="t-progetti">Progetti attivi (${progetti.length})</h2>
+          ${progetti.length
+            ? `<ul class="lista-blocchi" style="padding:0">${progetti.map(voceBlocco).join('')}</ul>`
+            : '<p class="testo-tenue">Nessun progetto. Aggiungine uno dalla pagina di un blocco.</p>'}
+        </section>
+
+        <section class="sezione" aria-labelledby="t-storico">
+          <h2 id="t-storico">Storico salite (${st.salite.length})</h2>
+          ${st.salite.length ? `<ul class="storico">${st.salite.map((s) => `
+            <li><a href="#/blocco/${esc(s.blocco_id)}">
+              <span class="g">${esc(s.blocco.grado)}</span>
+              <span><b>${esc(s.blocco.nome)}</b>${s.flash ? ' ⚡' : ''}<br>
+                <span class="quando">${formattaData(s.data)}${s.grado_proposto ? ` · proposto ${esc(s.grado_proposto)}` : ''}</span></span>
+              ${s.blocco.benchmark ? '<span class="badge bench" title="Benchmark">★ B</span>' : '<span></span>'}
+            </a></li>`).join('')}</ul>` : '<p class="testo-tenue">Le tue salite compariranno qui.</p>'}
+        </section>
+
+        <section class="sezione" aria-labelledby="t-tracciati">
+          <h2 id="t-tracciati">Blocchi tracciati da te: ${st.tracciati}</h2>
+        </section>
+
+        ${me.admin ? `
+        <section class="sezione" aria-labelledby="t-admin">
+          <h2 id="t-admin">Admin</h2>
+          <p class="testo-tenue">Prese mappate: ${dati.getStato().prese.length}. Per promuovere un blocco a benchmark apri la sua pagina.</p>
+          <div class="riga-azioni"><a class="btn" href="#/mappa">Mappa prese</a></div>
+        </section>` : ''}
+
+        <section class="sezione" aria-labelledby="t-dati">
+          <h2 id="t-dati">Dati</h2>
+          <p class="testo-tenue">Ultimo aggiornamento: ${formattaOra(sync.ultima)}${sync.inAttesa ? ` · ${sync.inAttesa} modifiche in attesa di invio` : ''}</p>
+          <div class="riga-azioni">
+            <button type="button" class="btn" data-azione="aggiorna">Aggiorna ora</button>
+            <button type="button" class="btn pericolo" data-azione="esci">Esci</button>
+          </div>
+        </section>
+
+        ${MOCK ? `
+        <section class="sezione" aria-labelledby="t-demo">
+          <h2 id="t-demo">Strumenti demo</h2>
+          <p class="testo-tenue">Il backend è simulato nel browser (vero Code.gs su un finto Sheet).</p>
+          <div class="riga-azioni">
+            <button type="button" class="btn" data-azione="offline" aria-pressed="${offlineDemo}">${offlineDemo ? 'Torna online' : 'Simula offline'}</button>
+            <button type="button" class="btn pericolo" data-azione="reset-demo">Reimposta dati demo</button>
+          </div>
+        </section>` : ''}
+      </div>`;
+  }
+
+  main.addEventListener('click', async (e) => {
+    const el = e.target.closest('[data-azione]');
+    if (!el) return;
+    switch (el.dataset.azione) {
+      case 'aggiorna':
+        await dati.sincronizza();
+        render();
+        break;
+      case 'esci': {
+        const n = dati.getSync().inAttesa;
+        if (n && !(await conferma({
+          titolo: 'Uscire comunque?',
+          testo: `${n} ${n === 1 ? 'modifica non è ancora stata salvata' : 'modifiche non sono ancora state salvate'} sul server: uscendo andranno perse.`,
+          ok: 'Esci',
+          pericolo: true,
+        }))) return;
+        dati.logout();
+        location.hash = '#/login';
+        break;
+      }
+      case 'offline': {
+        const mock = await strumentiMock();
+        offlineDemo = !mock.isOffline();
+        mock.impostaOffline(offlineDemo);
+        toast(offlineDemo ? 'Offline simulato: le modifiche restano in coda.' : 'Di nuovo online.');
+        if (!offlineDemo) dati.sincronizza();
+        render();
+        break;
+      }
+      case 'reset-demo': {
+        if (!(await conferma({ titolo: 'Reimpostare la demo?', testo: 'Tutti i dati demo tornano a quelli iniziali.', ok: 'Reimposta', pericolo: true }))) return;
+        const mock = await strumentiMock();
+        mock.reimposta();
+        dati.logout();
+        location.hash = '#/login';
+        break;
+      }
+      default:
+    }
+  });
+
+  if (MOCK) strumentiMock().then((m) => { offlineDemo = m.isOffline(); render(); });
+  render();
+  return { aggiorna: render };
+}

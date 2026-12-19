@@ -1,0 +1,177 @@
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  GRADI, prossimoTipo, contaTipi, erroriPrese, erroriBlocco, applicaOp, deriva, filtraBlocchi,
+  gradoMedioProposto, statisticheUtente, statoVuoto, nuovoId, oggiISO, FILTRI_DEFAULT, puoModificare,
+} from '../js/logica.js';
+
+const ME = { id: 'u_marco', nome: 'Marco', admin: false };
+const ADMIN = { id: 'u_admin', nome: 'Francesco', admin: true };
+
+describe('ciclo delle prese', () => {
+  test('nessuno → partenza → mano → piede → top → nessuno', () => {
+    const zero = { partenza: 0, mano: 0, piede: 0, top: 0 };
+    const seq = [];
+    let t = null;
+    for (let i = 0; i < 5; i++) { t = prossimoTipo(t, zero); seq.push(t); }
+    assert.deepEqual(seq, ['partenza', 'mano', 'piede', 'top', null]);
+  });
+
+  test('salta partenza e top quando ce ne sono già 2', () => {
+    const pieno = { partenza: 2, mano: 0, piede: 0, top: 2 };
+    assert.equal(prossimoTipo(null, pieno), 'mano');
+    assert.equal(prossimoTipo('piede', pieno), null);
+    assert.equal(prossimoTipo('partenza', pieno), 'mano');
+  });
+
+  test('validazione prese', () => {
+    const p = (...tipi) => tipi.map((tipo, i) => ({ id: `p${i}`, tipo }));
+    assert.equal(erroriPrese(p('partenza', 'top')).length, 0);
+    assert.equal(erroriPrese(p('partenza', 'partenza', 'top', 'top', 'mano', 'piede')).length, 0);
+    assert.equal(erroriPrese(p('mano', 'top')).length, 1);
+    assert.equal(erroriPrese(p('partenza')).length, 1);
+    assert.equal(erroriPrese(p('partenza', 'partenza', 'partenza', 'top')).length, 1);
+    assert.deepEqual(contaTipi(p('mano', 'mano', 'piede')), { partenza: 0, mano: 2, piede: 1, top: 0 });
+    assert.ok(erroriBlocco({ nome: '', grado: '6A', prese: p('partenza', 'top') }).length === 1);
+    assert.ok(erroriBlocco({ nome: 'x', grado: '9A', prese: p('partenza', 'top') }).length === 1);
+  });
+
+  test('ID e date', () => {
+    const id = nuovoId('b');
+    assert.match(id, /^b[a-z0-9]{12}$/);
+    assert.notEqual(nuovoId('b'), id);
+    assert.equal(oggiISO(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+  });
+});
+
+function statoDemo() {
+  return {
+    ...statoVuoto(),
+    utenti: [ME, ADMIN, { id: 'u_giulia', nome: 'Giulia', admin: false }],
+    prese: [{ id: 'p1', x: 1, y: 1 }, { id: 'p2', x: 2, y: 2 }],
+    blocchi: [
+      { id: 'b1', nome: 'Gattopardo', grado: '6B', tracciatore_id: 'u_marco', prese: [{ id: 'p1', tipo: 'partenza' }, { id: 'p2', tipo: 'top' }], note: '', benchmark: false, creato_il: '2026-01-01T10:00:00Z' },
+      { id: 'b2', nome: 'Micio Bench', grado: '7A', tracciatore_id: 'u_admin', prese: [{ id: 'p1', tipo: 'partenza' }, { id: 'p9', tipo: 'top' }], note: '', benchmark: true, creato_il: '2026-02-01T10:00:00Z' },
+      { id: 'b3', nome: 'Fusa', grado: '5+', tracciatore_id: 'u_giulia', prese: [], note: '', benchmark: false, creato_il: '2026-03-01T10:00:00Z' },
+    ],
+    salite: [
+      { id: 's1', utente_id: 'u_giulia', blocco_id: 'b1', data: '2026-01-02', flash: true, grado_proposto: '6B+', nota: '' },
+      { id: 's2', utente_id: 'u_admin', blocco_id: 'b1', data: '2026-01-03', flash: false, grado_proposto: '6C', nota: '' },
+      { id: 's3', utente_id: 'u_marco', blocco_id: 'b2', data: '2026-02-05', flash: false, grado_proposto: '6C', nota: '' },
+      { id: 's4', utente_id: 'u_admin', blocco_id: 'b2', data: '2026-02-06', flash: false, grado_proposto: '6C', nota: '' },
+    ],
+    progetti: [{ utente_id: 'u_marco', blocco_id: 'b3', aggiunto_il: '2026-03-02' }],
+  };
+}
+
+describe('aggiornamenti ottimistici', () => {
+  const ora = '2026-12-19T10:00:00.000Z';
+  const op = (action, dati) => ({ opId: 'o1', action, dati });
+
+  test('createBlock aggiunge il blocco con me come tracciatore', () => {
+    const s = applicaOp(statoDemo(), op('createBlock', { blocco: { id: 'bn', nome: 'Nuovo', grado: '6A', prese: [], note: '' } }), ME, ora);
+    const b = s.blocchi.find((x) => x.id === 'bn');
+    assert.equal(b.tracciatore_id, ME.id);
+    assert.equal(b.creato_il, ora);
+  });
+
+  test('non muta lo stato di partenza', () => {
+    const s0 = statoDemo();
+    const copia = JSON.stringify(s0);
+    applicaOp(s0, op('logSend', { salita: { id: 'sx', blocco_id: 'b3', data: '2026-12-19' } }), ME, ora);
+    applicaOp(s0, op('deleteBlock', { id: 'b1' }), ME, ora);
+    assert.equal(JSON.stringify(s0), copia);
+  });
+
+  test('logSend aggiunge la salita e toglie il progetto', () => {
+    const s = applicaOp(statoDemo(), op('logSend', { salita: { id: 'sx', blocco_id: 'b3', data: '2026-12-19', flash: true } }), ME, ora);
+    assert.equal(s.progetti.length, 0);
+    assert.equal(s.salite.at(-1).utente_id, ME.id);
+  });
+
+  test('logSend ripetuto (salita già presente) toglie comunque il progetto', () => {
+    let s = statoDemo();
+    s = applicaOp(s, op('toggleProject', { blocco_id: 'b1', attivo: true }), ME, ora);
+    s = applicaOp(s, op('logSend', { salita: { id: 's1', blocco_id: 'b1', data: '2026-01-02' } }), ME, ora);
+    assert.equal(s.progetti.filter((p) => p.blocco_id === 'b1').length, 0);
+    assert.equal(s.salite.filter((x) => x.id === 's1').length, 1);
+  });
+
+  test('permessi rispettati anche in locale', () => {
+    const s0 = statoDemo();
+    assert.equal(applicaOp(s0, op('deleteBlock', { id: 'b2' }), ME, ora), s0, 'benchmark altrui');
+    assert.equal(applicaOp(s0, op('deleteBlock', { id: 'b3' }), ME, ora), s0, 'blocco altrui');
+    assert.equal(applicaOp(s0, op('saveHolds', { prese: [] }), ME, ora), s0);
+    assert.equal(applicaOp(s0, op('setBenchmark', { id: 'b1', benchmark: true }), ME, ora), s0);
+    assert.equal(applicaOp(s0, op('deleteBlock', { id: 'b2' }), ADMIN, ora).blocchi.length, 2);
+    assert.ok(puoModificare(s0.blocchi[0], ME));
+    assert.ok(!puoModificare(s0.blocchi[1], ME));
+    assert.ok(puoModificare(s0.blocchi[1], ADMIN));
+  });
+
+  test('toggleProject è idempotente', () => {
+    let s = statoDemo();
+    s = applicaOp(s, op('toggleProject', { blocco_id: 'b1', attivo: true }), ME, ora);
+    s = applicaOp(s, op('toggleProject', { blocco_id: 'b1', attivo: true }), ME, ora);
+    assert.equal(s.progetti.filter((p) => p.blocco_id === 'b1').length, 1);
+    s = applicaOp(s, op('toggleProject', { blocco_id: 'b1', attivo: false }), ME, ora);
+    assert.equal(s.progetti.filter((p) => p.blocco_id === 'b1').length, 0);
+  });
+});
+
+describe('dati derivati', () => {
+  test('conteggi, badge e grado proposto', () => {
+    const der = deriva(statoDemo(), ME);
+    const b1 = der.perId.get('b1');
+    assert.equal(b1.nSalite, 2);
+    assert.equal(b1.salitoDaMe, false);
+    assert.equal(b1.nomeTracciatore, 'Marco');
+    assert.deepEqual(b1.gradoProposto, { grado: '6C', n: 2 }, 'media di 6B+ e 6C arrotondata');
+    const b2 = der.perId.get('b2');
+    assert.equal(b2.gradoProposto, null, 'mai per i benchmark');
+    assert.equal(b2.salitoDaMe, true);
+    assert.equal(b2.preseMancanti, 1);
+    assert.equal(der.perId.get('b3').progetto, true);
+  });
+
+  test('grado proposto: serve almeno 2 utenti, conta l\'ultima proposta di ognuno', () => {
+    assert.equal(gradoMedioProposto([{ utente_id: 'a', data: '2026-01-01', grado_proposto: '6A' }]), null);
+    const r = gradoMedioProposto([
+      { id: '1', utente_id: 'a', data: '2026-01-01', grado_proposto: '8A' },
+      { id: '2', utente_id: 'a', data: '2026-02-01', grado_proposto: '6A' },
+      { id: '3', utente_id: 'b', data: '2026-01-05', grado_proposto: '6A' },
+      { id: '4', utente_id: 'c', data: '2026-01-05', grado_proposto: '' },
+    ]);
+    assert.deepEqual(r, { grado: '6A', n: 2 });
+  });
+
+  test('filtri e ordinamenti', () => {
+    const der = deriva(statoDemo(), ME);
+    const nomi = (f) => filtraBlocchi(der.blocchi, { ...FILTRI_DEFAULT, ...f }).map((b) => b.id);
+    assert.deepEqual(nomi({}), ['b3', 'b2', 'b1']);
+    assert.deepEqual(nomi({ ordina: 'grado-su' }), ['b3', 'b1', 'b2']);
+    assert.deepEqual(nomi({ ordina: 'grado-giu' }), ['b2', 'b1', 'b3']);
+    assert.deepEqual(nomi({ testo: 'MICIO' }), ['b2']);
+    assert.deepEqual(nomi({ testo: 'gàtto' }), ['b1']);
+    assert.deepEqual(nomi({ gradoMin: '6A', gradoMax: '6C+' }), ['b1']);
+    assert.deepEqual(nomi({ tracciatore: 'u_giulia' }), ['b3']);
+    assert.deepEqual(nomi({ soloBenchmark: true }), ['b2']);
+    assert.deepEqual(nomi({ stato: 'progetti' }), ['b3']);
+    assert.deepEqual(nomi({ stato: 'saliti' }), ['b2']);
+    assert.deepEqual(nomi({ stato: 'da-fare' }), ['b3', 'b1']);
+    assert.deepEqual(nomi({ ordina: 'salite' }), ['b2', 'b1', 'b3']);
+  });
+
+  test('statistiche utente', () => {
+    const der = deriva(statoDemo(), ADMIN);
+    const st = statisticheUtente(der, 'u_admin');
+    assert.equal(st.nBlocchi, 2);
+    assert.equal(st.nBenchmark, 1);
+    assert.equal(st.gradoMax, '7A');
+    assert.deepEqual(st.perGrado.map((x) => [x.grado, x.n]), [['6B', 1], ['7A', 1]]);
+    assert.deepEqual(st.benchmarkPerGrado.map((x) => [x.grado, x.benchmark]), [['7A', 1]]);
+    assert.equal(st.salite[0].id, 's4', 'storico dal più recente');
+    assert.equal(st.tracciati, 1);
+    assert.equal(GRADI.length, 21);
+  });
+});

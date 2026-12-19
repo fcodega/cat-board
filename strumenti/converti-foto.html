@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cat Board · Converti la foto del pannello</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; background: #111318; color: #e9ebf0; padding: 24px 16px 48px; }
+  main { max-width: 760px; margin: 0 auto; display: grid; gap: 16px; }
+  h1 { margin: 0; font-size: 1.5rem; }
+  p, li { color: #a5adbb; line-height: 1.5; }
+  code { background: #232733; padding: 1px 6px; border-radius: 4px; color: #e9ebf0; }
+  .controlli { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; }
+  label { display: grid; gap: 6px; font-size: .9rem; color: #c8cdd6; }
+  input { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #3a4050; background: #1b1e26; color: inherit; }
+  input[type=number] { width: 7em; }
+  .esito { background: #1b1e26; border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
+  .esito img { max-width: 100%; max-height: 60vh; justify-self: center; border-radius: 8px; }
+  a.scarica { justify-self: start; font-weight: 700; padding: 12px 18px; border-radius: 10px; background: #f5a524; color: #1b1300; text-decoration: none; }
+  .errore { color: #fca5a5; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🐱 Converti la foto del pannello</h1>
+  <p>Scegli la foto: viene ridimensionata e convertita in <b>WebP</b> intorno ai 250 KB, direttamente nel browser
+    (la foto non viene caricata da nessuna parte). Funziona con Chrome, Edge e Firefox; con Safari vecchi può non funzionare.</p>
+  <ol>
+    <li>Prima ritaglia la foto in modo che si veda solo il pannello (va bene l'editor foto del telefono).</li>
+    <li>Scarica il file, chiamalo <code>pannello.webp</code> e mettilo nella cartella <code>img/</code> del sito.</li>
+    <li>In <code>config.js</code> scrivi <code>FOTO_PANNELLO: 'img/pannello.webp'</code> e pubblica.</li>
+    <li>Nell'app, da admin: Profilo → Mappa prese → <b>Azzera</b>, poi rimappa le prese sulla foto nuova.</li>
+  </ol>
+
+  <div class="controlli">
+    <label>Foto <input type="file" id="file" accept="image/*"></label>
+    <label>Lato lungo massimo (px) <input type="number" id="lato" value="1800" min="800" max="4000" step="100"></label>
+    <label>Peso massimo (KB) <input type="number" id="kb" value="280" min="80" max="1000" step="10"></label>
+  </div>
+  <p class="errore" id="errore" hidden></p>
+  <div class="esito" id="esito" hidden>
+    <img id="anteprima" alt="Anteprima della foto convertita">
+    <p id="info"></p>
+    <a class="scarica" id="scarica" download="pannello.webp">Scarica pannello.webp</a>
+  </div>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let ultimoUrl = null;
+
+  const blob = (canvas, qualita) => new Promise((r) => canvas.toBlob(r, 'image/webp', qualita));
+
+  async function converti() {
+    const file = $('file').files[0];
+    if (!file) return;
+    $('errore').hidden = true;
+    $('esito').hidden = true;
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const lato = Number($('lato').value) || 1800;
+      const scala = Math.min(1, lato / Math.max(bmp.width, bmp.height));
+      const larghezzaFinale = Math.round(bmp.width * scala);
+      let w = bmp.width;
+      let h = bmp.height;
+      let sorgente = bmp;
+      // Riduzione a passi (metà alla volta): più nitida di un'unica riduzione grande
+      while (larghezzaFinale < w / 2) {
+        const c = new OffscreenCanvas(Math.round(w / 2), Math.round(h / 2));
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(sorgente, 0, 0, c.width, c.height);
+        sorgente = c;
+        w = c.width;
+        h = c.height;
+      }
+      const finale = document.createElement('canvas');
+      finale.width = larghezzaFinale;
+      finale.height = Math.round(bmp.height * scala);
+      const ctx = finale.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(sorgente, 0, 0, finale.width, finale.height);
+
+      const limite = (Number($('kb').value) || 280) * 1024;
+      let basso = 0.35;
+      let alto = 0.92;
+      let migliore = await blob(finale, basso);
+      if (!migliore || migliore.type !== 'image/webp') {
+        throw new Error('Questo browser non sa creare file WebP: usa Chrome, Edge o Firefox.');
+      }
+      for (let i = 0; i < 7; i++) {
+        const q = (basso + alto) / 2;
+        const b = await blob(finale, q);
+        if (b.size <= limite) { migliore = b; basso = q; } else { alto = q; }
+      }
+      if (ultimoUrl) URL.revokeObjectURL(ultimoUrl);
+      ultimoUrl = URL.createObjectURL(migliore);
+      $('anteprima').src = ultimoUrl;
+      $('scarica').href = ultimoUrl;
+      $('info').textContent = `${finale.width} × ${finale.height} px · ${Math.round(migliore.size / 1024)} KB · qualità ${Math.round(basso * 100)}%`;
+      $('esito').hidden = false;
+    } catch (e) {
+      $('errore').textContent = e.message;
+      $('errore').hidden = false;
+    }
+  }
+
+  $('file').addEventListener('change', converti);
+  $('lato').addEventListener('change', converti);
+  $('kb').addEventListener('change', converti);
+</script>
+</body>
+</html>
