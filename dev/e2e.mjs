@@ -151,6 +151,40 @@ try {
     assert.equal(dopo, 1);
   });
 
+  await passo('swipe tra i blocchi nell\'ordine della lista', async () => {
+    await vai('#/blocchi');
+    await attendi(`document.querySelectorAll('.lista-blocchi .voce').length === 5`);
+    const ordine = await p.valuta(`[...document.querySelectorAll('.lista-blocchi .voce')].map((a) => a.getAttribute('href').split('/')[2])`);
+    await vai(`#/blocco/${ordine[0]}`);
+    await attendi(`document.querySelector('.pos-blocco')?.textContent === '1/${ordine.length}'`);
+    const titolo0 = await testo('#titolo');
+    // verso = 1: dito da destra verso sinistra (blocco successivo)
+    const swipe = async (sel, verso) => {
+      const r = await p.valuta(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 60) }; })()`);
+      const da = r.x + verso * 120;
+      const a = r.x - verso * 120;
+      await touch('touchStart', [{ x: da, y: r.y }]);
+      for (let i = 1; i <= 6; i++) { await touch('touchMove', [{ x: da + ((a - da) * i) / 6, y: r.y + i }]); await pausa(16); }
+      await touch('touchEnd', []);
+      await pausa(450); // animazione
+    };
+    await swipe('.pannello', 1);
+    await attendi(`location.hash === '#/blocco/${ordine[1]}'`, { messaggio: 'swipe sulla foto → blocco successivo' });
+    assert.equal(await testo('.pos-blocco'), `2/${ordine.length}`);
+    assert.notEqual(await testo('#titolo'), titolo0);
+    await scatta('03b-swipe');
+    await swipe('#info', -1);
+    await attendi(`location.hash === '#/blocco/${ordine[0]}'`, { messaggio: 'swipe sotto la foto → blocco precedente' });
+    assert.ok(!(await p.valuta(`document.querySelector('#dlg-salita').open`)), 'lo swipe non preme i pulsanti');
+    await swipe('#info', -1);
+    assert.equal(await p.valuta('location.hash'), `#/blocco/${ordine[0]}`, 'prima del primo non si va');
+    assert.ok(await p.valuta(`document.querySelector('[data-scorri=indietro]').disabled`));
+    await clic('[data-scorri=avanti]');
+    await attendi(`location.hash === '#/blocco/${ordine[1]}'`, { messaggio: 'freccia in alto' });
+    await clic('#btn-indietro');
+    await attendi(`location.hash === '#/blocchi'`, { messaggio: 'indietro torna alla lista' });
+  });
+
   let nuovoId;
   await passo('creazione blocco toccando le prese', async () => {
     await vai('#/nuovo');

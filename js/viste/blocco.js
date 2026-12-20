@@ -1,26 +1,121 @@
 import * as dati from '../dati.js';
-import { Pannello } from '../pannello.js';
-import { nuovoId, oggiISO, puoModificare } from '../logica.js';
+import { Pannello, direzioneSwipe } from '../pannello.js';
+import {
+  nuovoId, oggiISO, puoModificare, filtraBlocchi, FILTRI_DEFAULT,
+} from '../logica.js';
 import {
   $, esc, formattaData, classeGrado, impostaHeader, apriModulo, conferma, toast, ICONE,
 } from '../ui.js';
+import { ordineBlocchi } from './lista.js';
 
 const CONFIG = self.CATBOARD_CONFIG;
+
+// Animazione direzionale con View Transitions e tipi; dove mancano si cambia blocco senza animazione.
+const transizioniConTipi = () => typeof document.startViewTransition === 'function'
+  && typeof ViewTransition !== 'undefined' && 'types' in ViewTransition.prototype;
 
 const LEGENDA = `<p class="legenda">
   <span style="--c: var(--c-partenza)">Partenza</span><span style="--c: var(--c-mano)">Mano</span>
   <span style="--c: var(--c-top)">Top</span><em>piedi: prese segnate + piedini della base</em></p>`;
 
-export function monta(main, [id]) {
+export function monta(main, [idIniziale]) {
+  let id = idIniziale;
   main.classList.add('piena');
   main.innerHTML = `
     <div class="pannello-wrap"><div id="pannello"></div></div>
     <section class="pannello-info" id="info"></section>`;
   const pannello = new Pannello($('#pannello', main), {
     src: CONFIG.FOTO_PANNELLO, raggio: CONFIG.RAGGIO_PRESA, modalita: 'vista',
+    onSwipe: (direzione) => scorri(direzione),
   });
   const info = $('#info', main);
+  const azioniHeader = $('#azioni-header');
   let firmaPrese = '';
+
+  /* ---------- Swipe tra i blocchi ---------- */
+
+  // Si scorre nell'ordine della lista (stessi filtri), fissato all'apertura così non cambia sotto le dita.
+  // Se il blocco non è in lista (per esempio aperto dal profilo) si usano tutti i blocchi.
+  function calcolaSequenza() {
+    const ids = ordineBlocchi();
+    return ids.includes(id) ? ids : filtraBlocchi(dati.getDerivato().blocchi, FILTRI_DEFAULT).map((b) => b.id);
+  }
+  let sequenza = calcolaSequenza();
+
+  function posizione() {
+    const esiste = dati.getDerivato().perId;
+    const ids = sequenza.filter((x) => x === id || esiste.has(x));
+    const i = ids.indexOf(id);
+    return {
+      i, n: ids.length, prec: i > 0 ? ids[i - 1] : null, succ: i >= 0 && i < ids.length - 1 ? ids[i + 1] : null,
+    };
+  }
+
+  function scorri(direzione) {
+    if (!sequenza.includes(id)) sequenza = calcolaSequenza();
+    const pos = posizione();
+    const nuovo = direzione === 'avanti' ? pos.succ : pos.prec;
+    if (!nuovo) {
+      if (pos.n > 1) toast(direzione === 'avanti' ? 'È l\'ultimo blocco della lista.' : 'È il primo blocco della lista.', { durata: 1500 });
+      return;
+    }
+    const cambia = () => {
+      id = nuovo;
+      // replaceState non fa ripartire il router: la foto resta caricata e "indietro" torna alla lista
+      history.replaceState(history.state, '', `#/blocco/${id}`);
+      info.classList.remove('aperto');
+      info.scrollTop = 0;
+      pannello.reimposta();
+      render();
+    };
+    if (transizioniConTipi()) document.startViewTransition({ update: cambia, types: [direzione] });
+    else cambia();
+  }
+
+  azioniHeader.onclick = (e) => {
+    const b = e.target.closest('[data-scorri]');
+    if (b && !b.disabled) scorri(b.dataset.scorri);
+  };
+
+  function tasti(e) {
+    if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('dialog[open]')) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
+    if (e.key === 'ArrowRight') scorri('avanti');
+    else if (e.key === 'ArrowLeft') scorri('indietro');
+    else return;
+    e.preventDefault();
+  }
+  document.addEventListener('keydown', tasti);
+
+  // Swipe anche sulla parte sotto la foto (che scorre in verticale: touch-action pan-y nel CSS)
+  let tocco = null;
+  let swipeAlle = 0;
+  info.addEventListener('pointerdown', (e) => {
+    tocco = e.pointerType === 'mouse' || !e.isPrimary ? null : { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  info.addEventListener('pointercancel', () => { tocco = null; });
+  info.addEventListener('pointerup', (e) => {
+    if (!tocco) return;
+    const dir = direzioneSwipe(e.clientX - tocco.x, e.clientY - tocco.y, performance.now() - tocco.t);
+    tocco = null;
+    if (!dir) return;
+    swipeAlle = performance.now();
+    scorri(dir);
+  });
+  // Il dito che ha fatto lo swipe partendo da un pulsante non deve anche premerlo
+  info.addEventListener('click', (e) => {
+    if (performance.now() - swipeAlle < 400) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+
+  function htmlScorri() {
+    const pos = posizione();
+    if (pos.i < 0 || pos.n < 2) return '';
+    return `<div class="naviga-blocchi" role="group" aria-label="Scorri i blocchi">
+      <button type="button" class="btn-icona" data-scorri="indietro" aria-label="Blocco precedente" ${pos.prec ? '' : 'disabled'}>${ICONE.indietro}</button>
+      <span class="pos-blocco" aria-label="Blocco ${pos.i + 1} di ${pos.n}">${pos.i + 1}/${pos.n}</span>
+      <button type="button" class="btn-icona" data-scorri="avanti" aria-label="Blocco successivo" ${pos.succ ? '' : 'disabled'}>${ICONE.avanti}</button>
+    </div>`;
+  }
 
   function htmlSalite(b, me, utenti) {
     if (!b.salite.length) return '<p class="testo-tenue">Nessuno ancora. Sarai il primo?</p>';
@@ -45,7 +140,7 @@ export function monta(main, [id]) {
     const der = dati.getDerivato();
     const me = dati.getMe();
     const b = der.perId.get(id);
-    impostaHeader({ titolo: b ? b.nome : 'Blocco', indietro: '#/blocchi' });
+    impostaHeader({ titolo: b ? b.nome : 'Blocco', indietro: '#/blocchi', azioni: b ? htmlScorri() : '' });
     if (!b) {
       info.innerHTML = `<div class="messaggio"><p>${dati.haDati() ? 'Questo blocco non esiste più.' : 'Caricamento…'}</p>
         <a class="btn" href="#/blocchi">Torna alla lista</a></div>`;
@@ -163,5 +258,12 @@ export function monta(main, [id]) {
   });
 
   render();
-  return { aggiorna: render, smonta: () => pannello.distruggi() };
+  return {
+    aggiorna: render,
+    smonta() {
+      pannello.distruggi();
+      document.removeEventListener('keydown', tasti);
+      azioniHeader.onclick = null;
+    },
+  };
 }

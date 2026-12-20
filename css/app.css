@@ -61,7 +61,10 @@ svg { flex: none; }
   z-index: 5;
 }
 .logo { font-size: 1.5rem; line-height: 1; padding: 0 2px; }
-.titolo { flex: 1; min-width: 0; margin: 0; font-size: 1.08rem; font-weight: 700; }
+.titolo {
+  flex: 1; min-width: 0; margin: 0; font-size: 1.08rem; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .azioni-header { display: flex; gap: 4px; }
 body.demo .titolo::after {
   content: "DEMO";
@@ -455,6 +458,7 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
   border-radius: 18px 18px 0 0;
   box-shadow: 0 -8px 24px rgba(0, 0, 0, .35);
   transition: max-height .25s ease;
+  touch-action: pan-y; /* il browser scorre in verticale, lo swipe orizzontale cambia blocco */
 }
 .pannello-info.aperto { max-height: 78%; }
 .info-testa { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
@@ -556,6 +560,28 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
 .messaggio { padding: 32px 20px; text-align: center; display: grid; gap: 14px; justify-items: center; }
 .messaggio p { margin: 0; color: var(--tenue); }
 
+/* ---------- Swipe tra i blocchi ---------- */
+.naviga-blocchi { display: flex; align-items: center; border-radius: 14px; background: rgba(255, 255, 255, .07); }
+.naviga-blocchi .btn-icona { width: 40px; height: 44px; }
+.naviga-blocchi .btn-icona svg { width: 18px; height: 18px; }
+.pos-blocco {
+  min-width: 2.4em; text-align: center;
+  color: var(--tenue); font-size: .8rem; font-variant-numeric: tabular-nums;
+}
+.btn-icona:disabled { opacity: .3; cursor: default; }
+
+/* La vista scorre nella direzione del gesto (View Transitions con tipi "avanti" / "indietro") */
+#vista { view-transition-name: vista; }
+@keyframes vt-esce-a-sinistra { to { transform: translateX(-100%); } }
+@keyframes vt-entra-da-destra { from { transform: translateX(100%); } }
+@keyframes vt-esce-a-destra { to { transform: translateX(100%); } }
+@keyframes vt-entra-da-sinistra { from { transform: translateX(-100%); } }
+html:active-view-transition-type(avanti)::view-transition-old(vista) { animation: .3s ease-in-out both vt-esce-a-sinistra; }
+html:active-view-transition-type(avanti)::view-transition-new(vista) { animation: .3s ease-in-out both vt-entra-da-destra; }
+html:active-view-transition-type(indietro)::view-transition-old(vista) { animation: .3s ease-in-out both vt-esce-a-destra; }
+html:active-view-transition-type(indietro)::view-transition-new(vista) { animation: .3s ease-in-out both vt-entra-da-sinistra; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

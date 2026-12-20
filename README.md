@@ -178,6 +178,9 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   e in più **tutti i piedini della base**, che valgono sempre e non si segnano.
   Servono 1 o 2 partenze e 1 o 2 top. Poi **Avanti**: nome, grado (scala Font, da 4 a 8C) e note.
   La bozza resta salvata se esci a metà.
+- **Scorrere tra i blocchi**: nella pagina di un blocco fai **swipe a sinistra/destra** (sulla foto non ingrandita
+  o sulla parte sotto) per passare al successivo/precedente, nello stesso ordine e con gli stessi filtri della lista.
+  In alto ci sono anche le frecce **‹ 3/12 ›** (e da computer i tasti freccia). Il tasto indietro riporta alla lista.
 - **Pagina del blocco**: la foto con le prese colorate (zoom con due dita), **Aggiungi ai progetti**,
   **Segna salita** (data, flash, grado proposto, nota). Segnare una salita toglie il blocco dai progetti.
   In **Dettagli e salite** trovi chi l'ha salito e quando, e i pulsanti **Modifica / Elimina**

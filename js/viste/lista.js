@@ -20,6 +20,11 @@ function salvaFiltri() {
 const filtri = { ...FILTRI_DEFAULT, ...leggiFiltri(), testo: '' };
 let scrollSalvato = 0;
 
+/** Ordine dei blocchi come li mostra la lista (stessi filtri e ordinamento): serve allo swipe. */
+export function ordineBlocchi() {
+  return filtraBlocchi(dati.getDerivato().blocchi, filtri).map((b) => b.id);
+}
+
 /** Riga della lista (usata anche nel profilo). */
 export function voceBlocco(b) {
   const proposto = b.gradoProposto && b.gradoProposto.grado !== b.grado

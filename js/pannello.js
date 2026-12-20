@@ -10,7 +10,8 @@
  * funzionano a qualsiasi dimensione dello schermo.
  *
  * modalita:
- *  'vista'    mostra solo le prese del blocco (stati)
+ *  'vista'    mostra solo le prese del blocco (stati); se la foto non è ingrandita,
+ *             uno swipe orizzontale chiama onSwipe('avanti' | 'indietro')
  *  'modifica' mostra tutte le prese mappate; tocco su una presa → onTapPresa(id)
  *  'mappa'    admin: tocco a vuoto → onTapVuoto(x,y); tocco su presa → onTapPresa(id);
  *             la presa selezionata si può trascinare (onFineTrascina(id,x,y))
@@ -18,6 +19,14 @@
 const ZOOM_MAX = 6;
 const SOGLIA_TAP_PX = 10;
 const DURATA_TAP_MS = 600;
+export const SOGLIA_SWIPE_PX = 60;
+export const DURATA_SWIPE_MS = 700;
+
+/** Gesto orizzontale veloce e deciso? Restituisce 'avanti' (verso sinistra), 'indietro' o null. */
+export function direzioneSwipe(dx, dy, ms) {
+  if (ms > DURATA_SWIPE_MS || Math.abs(dx) < SOGLIA_SWIPE_PX || Math.abs(dx) < 1.5 * Math.abs(dy)) return null;
+  return dx < 0 ? 'avanti' : 'indietro';
+}
 
 function aspettoSalvato() {
   try {
@@ -288,7 +297,9 @@ export class Pannello {
     try { this.el.setPointerCapture(e.pointerId); } catch (err) { /* niente */ }
     this.puntatori.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.puntatori.size === 1) {
-      this.gesto = { tipo: 'forse-tap', x0: e.clientX, y0: e.clientY, t0: performance.now(), tx0: this.tx, ty0: this.ty };
+      this.gesto = {
+        tipo: 'forse-tap', x0: e.clientX, y0: e.clientY, t0: performance.now(), tx0: this.tx, ty0: this.ty, s0: this.s,
+      };
       if (this.opz.modalita === 'mappa' && this.selezionata) {
         const p = this.presaVicina(e.clientX, e.clientY);
         if (p && p.id === this.selezionata) {
@@ -374,6 +385,10 @@ export class Pannello {
       if (this.opz.onFineTrascina) this.opz.onFineTrascina(p.id, p.x, p.y);
     } else if (g.tipo === 'forse-tap' && performance.now() - g.t0 < DURATA_TAP_MS) {
       this.tap(e.clientX, e.clientY);
+    } else if (g.tipo === 'pan' && g.s0 <= 1.01 && this.opz.onSwipe) {
+      // A foto intera lo spostamento non fa nulla: un gesto orizzontale cambia blocco
+      const dir = direzioneSwipe(e.clientX - g.x0, e.clientY - g.y0, performance.now() - g.t0);
+      if (dir) this.opz.onSwipe(dir);
     }
   }
 

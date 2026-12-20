@@ -10,6 +10,7 @@ export const esc = (v) => String(v === null || v === undefined ? '' : v).replace
 const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
 export const ICONE = {
   indietro: svg('<path d="M15 5l-7 7 7 7"/>'),
+  avanti: svg('<path d="M9 5l7 7-7 7"/>'),
   lista: svg('<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/>'),
   piu: svg('<path d="M12 5v14M5 12h14"/>', 'stroke-width="2.8"'),
   utente: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
