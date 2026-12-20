@@ -170,7 +170,9 @@ export function monta(main, [idIniziale]) {
       <div class="azioni-blocco">
         <button type="button" class="btn ${b.progetto ? 'attivo' : ''}" data-azione="progetto" aria-pressed="${b.progetto}">
           ${b.progetto ? '★ Togli dagli obiettivi' : '☆ Aggiungi agli obiettivi'}</button>
-        <button type="button" class="btn primario" data-azione="salita">✓ Segna salita</button>
+        ${b.salitoDaMe
+          ? '<button type="button" class="btn completato" data-azione="mie-salite" aria-label="Completato: vedi le salite">✓ Completato</button>'
+          : '<button type="button" class="btn primario" data-azione="salita">✓ Segna salita</button>'}
       </div>
       ${b.in_apertura && modificabile ? `<div class="azioni-apertura">
         <a class="btn" href="#/modifica/${esc(b.id)}">Modifica</a>
@@ -230,6 +232,14 @@ export function monta(main, [idIniziale]) {
         render();
         if (!aperto) info.scrollTop = 0;
         info.querySelector('.riga-dettagli').focus();
+        break;
+      }
+      case 'mie-salite': {
+        // Già salito: si aprono i dettagli con le salite (da lì la propria si può cancellare)
+        info.classList.add('aperto');
+        render();
+        const lista = info.querySelector('.elenco-salite');
+        if (lista) lista.scrollIntoView({ block: 'nearest' });
         break;
       }
       case 'progetto':

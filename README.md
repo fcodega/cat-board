@@ -192,7 +192,8 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   In alto ci sono anche le frecce **‹ 3/12 ›** (e da computer i tasti freccia). Il tasto indietro riporta alla lista.
 - **Pagina del blocco**: la foto con le prese colorate (zoom con due dita), **Aggiungi agli obiettivi**
   (la tua lista dei blocchi che vuoi chiudere), **Segna salita** (data, flash, grado proposto, nota):
-  segnare una salita toglie il blocco dagli obiettivi e fa festa con i gatti 😸.
+  segnare una salita toglie il blocco dagli obiettivi e fa festa con i gatti 😸. Da quel momento al posto di
+  **Segna salita** c'è **✓ Completato**: toccandolo vedi le salite (la tua si cancella con la ✕, se era sbagliata).
   In **Dettagli e salite** trovi chi l'ha salito e quando, e i pulsanti **Modifica / Elimina**
   (solo per chi l'ha tracciato e per l'admin) e **Rendi benchmark** (solo admin).
 - **Benchmark**: blocchi "ufficiali" scelti dall'admin. Hanno grado fisso e solo l'admin può modificarli o cancellarli.

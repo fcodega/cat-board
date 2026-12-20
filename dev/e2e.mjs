@@ -250,13 +250,17 @@ try {
     await attendi(`document.querySelector('.festa .festa-gatto')?.textContent === '😻'`, { timeout: 1500, messaggio: 'festa (flash)' });
     await scatta('07a-festa');
     await attendi(`!document.querySelector('.festa')`, { timeout: 4000, messaggio: 'la festa sparisce da sola' });
+    // già salito: niente più "Segna salita", c'è "Completato" che apre le salite
+    await attendi(`document.querySelector('[data-azione=mie-salite]')?.textContent.includes('Completato')`, { messaggio: 'Completato' });
+    assert.equal(await conta('[data-azione=salita]'), 0);
     await attendi(`document.querySelectorAll('.elenco-salite li').length === 1`);
     assert.equal(await p.valuta(`document.querySelector('[data-azione=progetto]').getAttribute('aria-pressed')`), 'false');
     await codaVuota();
     const db = await dbMock();
     assert.equal(righe(db, 'salite').filter((x) => x[2] === nuovoId).length, 1);
     assert.equal(righe(db, 'progetti').filter((x) => x[1] === nuovoId).length, 0);
-    await clic('[data-azione=espandi]');
+    await clic('[data-azione=mie-salite]');
+    await attendi(`document.querySelector('#info').classList.contains('aperto')`, { messaggio: 'Completato apre le salite' });
     await pausa(300);
     await scatta('07-blocco-salito');
   });
