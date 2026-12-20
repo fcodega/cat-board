@@ -245,10 +245,53 @@ describe('blocchi', () => {
     // niente prese "piede": feet follow hands, e i piedini della base valgono sempre senza segnarli
     prova({ prese: [{ id: 'pr000', tipo: 'partenza' }, { id: 'pr005', tipo: 'piede' }, { id: 'pr009', tipo: 'top' }] });
     prova({ grado: '9A' });
-    prova({ grado: '' });
-    prova({ nome: '   ' });
+    prova({ grado: '6Z' });
     prova({ nome: 'x'.repeat(61) });
     prova({ note: 'x'.repeat(501) });
+  });
+
+  test('nome e grado si possono lasciare vuoti e decidere dopo', () => {
+    const { ok, tok, tutto } = conPrese();
+    ok({ action: 'createBlock', token: tok.marco, blocco: blocco('b_bozza', { nome: '   ', grado: '' }) });
+    let [b] = tutto(tok.marco).blocchi;
+    assert.equal(b.nome, '');
+    assert.equal(b.grado, '');
+    ok({ action: 'updateBlock', token: tok.marco, blocco: blocco('b_bozza', { nome: 'Umido', grado: '6C' }) });
+    [b] = tutto(tok.marco).blocchi;
+    assert.equal(b.nome, 'Umido');
+    assert.equal(b.grado, '6C');
+  });
+
+  test('progetti in apertura: scelti dal tracciatore, e sempre finché mancano nome o grado', () => {
+    const { ok, tok, tutto } = conPrese();
+    ok({ action: 'createBlock', token: tok.marco, blocco: blocco('b_aa1', { in_apertura: true }) });
+    ok({ action: 'createBlock', token: tok.marco, blocco: blocco('b_bb1') });
+    ok({ action: 'createBlock', token: tok.marco, blocco: blocco('b_cc1', { grado: '', in_apertura: false }) });
+    const stato = () => Object.fromEntries(tutto(tok.marco).blocchi.map((b) => [b.id, b.in_apertura]));
+    assert.deepEqual(stato(), { b_aa1: true, b_bb1: false, b_cc1: true });
+    // concluso: nome e grado decisi, tolto il segno
+    ok({ action: 'updateBlock', token: tok.marco, blocco: blocco('b_aa1', { in_apertura: false }) });
+    ok({ action: 'updateBlock', token: tok.marco, blocco: blocco('b_cc1', { grado: '6B', in_apertura: false }) });
+    assert.deepEqual(stato(), { b_aa1: false, b_bb1: false, b_cc1: false });
+  });
+
+  test('setup aggiunge in fondo le colonne nuove senza toccare i dati', () => {
+    const { gas, ok, tok, tutto, foglio } = conPrese();
+    ok({ action: 'createBlock', token: tok.marco, blocco: blocco('b_vecchio') });
+    const sh = foglio('blocchi');
+    // Come uno Sheet creato prima che esistesse la colonna in_apertura
+    sh.getRange(1, 11, sh.getLastRow(), 1).clearContent();
+    assert.equal(sh.getLastColumn(), 10);
+    gas.setup();
+    assert.equal(sh.getRange(1, 11).getValues()[0][0], 'in_apertura');
+    const [b] = tutto(tok.marco).blocchi;
+    assert.equal(b.nome, 'Il gatto');
+    assert.equal(b.in_apertura, false);
+  });
+
+  test('i dati dicono la versione del server (l\'app la usa per sapere cosa può salvare)', () => {
+    const { tok, tutto } = conPrese();
+    assert.match(tutto(tok.marco).versione, /^\d+\.\d+\.\d+$/);
   });
 
   test('ripetere la stessa creazione (retry) non crea doppioni', () => {

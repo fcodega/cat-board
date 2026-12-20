@@ -207,19 +207,21 @@ try {
     // un tocco in più sulla partenza la trasforma in mano
     await toccaN(partenza, 1);
     assert.match(await testo('#contatori'), /Partenza 0\/2/);
+    assert.ok(!(await p.valuta(`[...document.querySelectorAll('.toast')].some((t) => /partenz|top/i.test(t.textContent))`)),
+      'nessun avviso mentre si toccano le prese');
     await clic('#avanti');
-    await attendi(`document.querySelector('.toast.errore')`);
+    await attendi(`document.querySelector('.toast.errore')?.textContent.includes('partenza')`, { messaggio: 'l\'avviso arriva su Avanti' });
     await toccaN(partenza, 3); // mano → top → nessuna → partenza
     assert.match(await testo('#contatori'), /Partenza 1\/2/);
     await scatta('05-editor');
     await clic('#avanti');
     await attendi(`document.querySelector('#dlg-blocco').open`);
-    await clic('#dlg-blocco button[value=ok]');
-    await pausa(150);
-    assert.ok(await p.valuta(`document.querySelector('#dlg-blocco').open && !document.querySelector('#dlg-blocco [name=nome]').validity.valid`),
-      'senza nome il dialog resta aperto');
+    // senza nome e grado sarebbe per forza un progetto in apertura
+    const spunta = () => p.valuta(`(() => { const s = document.querySelector('#dlg-blocco [name=in_apertura]'); return { on: s.checked, bloccata: s.disabled }; })()`);
+    assert.deepEqual(await spunta(), { on: true, bloccata: true });
     await imposta('#dlg-blocco [name=nome]', 'Test E2E');
     await imposta('#dlg-blocco [name=grado]', '6B');
+    assert.deepEqual(await spunta(), { on: false, bloccata: false }, 'con nome e grado torna una scelta');
     await imposta('#dlg-blocco [name=note]', 'Creato dal test');
     await scatta('06-dettagli');
     await clic('#dlg-blocco button[value=ok]');
@@ -235,7 +237,8 @@ try {
     assert.equal(JSON.parse(riga[4]).length, 6);
   });
 
-  await passo('progetto e segna salita (che toglie il progetto)', async () => {
+  await passo('obiettivo e segna salita (che lo toglie dagli obiettivi), con la festa dei gatti', async () => {
+    assert.match(await testo('[data-azione=progetto]'), /obiettivi/);
     await clic('[data-azione=progetto]');
     await attendi(`document.querySelector('[data-azione=progetto]').getAttribute('aria-pressed') === 'true'`);
     await clic('[data-azione=salita]');
@@ -244,6 +247,9 @@ try {
     await p.valuta(`document.querySelector('#dlg-salita [name=flash]').checked = true`);
     await imposta('#dlg-salita [name=grado_proposto]', '6B+');
     await clic('#dlg-salita button[value=ok]');
+    await attendi(`document.querySelector('.festa .festa-gatto')?.textContent === '😻'`, { timeout: 1500, messaggio: 'festa (flash)' });
+    await scatta('07a-festa');
+    await attendi(`!document.querySelector('.festa')`, { timeout: 4000, messaggio: 'la festa sparisce da sola' });
     await attendi(`document.querySelectorAll('.elenco-salite li').length === 1`);
     assert.equal(await p.valuta(`document.querySelector('[data-azione=progetto]').getAttribute('aria-pressed')`), 'false');
     await codaVuota();
@@ -253,6 +259,62 @@ try {
     await clic('[data-azione=espandi]');
     await pausa(300);
     await scatta('07-blocco-salito');
+  });
+
+  await passo('progetto in apertura: senza nome né grado, sezione 🚧 Progetti, poi concluso', async () => {
+    await vai('#/nuovo');
+    await attendi(`document.querySelectorAll('.g-libere circle').length > 90`);
+    await attendi(`document.querySelector('.pannello-stage img').complete`);
+    await pausa(150);
+    const muro = PRESE.filter((x) => x.y < 88 && x.x < 30).sort((a, b) => b.y - a.y);
+    const toccaN = async (presa, n) => { const pt = await posPresa(presa); for (let i = 0; i < n; i++) await tocca(pt); };
+    const spunta = () => p.valuta(`(() => { const s = document.querySelector('#dlg-blocco [name=in_apertura]'); return { on: s.checked, bloccata: s.disabled }; })()`);
+    await toccaN(muro[0], 1); // partenza
+    await toccaN(muro[muro.length - 1], 3); // top
+    await clic('#avanti');
+    await attendi(`document.querySelector('#dlg-blocco').open`);
+    assert.ok(!(await p.valuta(`document.querySelector('#dlg-blocco [data-campo=nota-apertura]').hidden`)));
+    await clic('#dlg-blocco button[value=ok]');
+    await attendi(`location.hash.startsWith('#/blocco/b')`);
+    const id = (await p.valuta('location.hash')).split('/')[2];
+    assert.equal(await testo('#titolo'), 'Senza nome');
+    assert.equal(await testo('.info-testa .grado'), '?');
+    assert.ok(await p.valuta(`!!document.querySelector('.info-testa .apertura')`));
+    await scatta('07b-progetto');
+    await codaVuota();
+    // Nella lista sta solo nella sezione 🚧 Progetti
+    await vai('#/blocchi');
+    await attendi(`document.querySelectorAll('.lista-blocchi .voce').length > 0`);
+    assert.ok(!(await p.valuta(`!!document.querySelector('.lista-blocchi a[href="#/blocco/${id}"]')`)), 'non sta tra i blocchi');
+    assert.match(await testo('[data-stato=in-apertura]'), /Progetti 1/);
+    await clic('[data-stato=in-apertura]');
+    await attendi(`!!document.querySelector('.lista-blocchi a[href="#/blocco/${id}"]')`, { messaggio: 'sta tra i progetti' });
+    await scatta('07c-sezione-progetti');
+    await clic('[data-stato=tutti]');
+    // Concluderlo: senza nome e grado si passa da Modifica
+    await vai(`#/blocco/${id}`);
+    await attendi(`document.querySelector('[data-azione=concludi]')`);
+    await clic('[data-azione=concludi]');
+    await attendi(`location.hash === '#/modifica/${id}'`);
+    await attendi(`document.querySelector('#avanti')`);
+    await clic('#avanti');
+    await attendi(`document.querySelector('#dlg-blocco').open`);
+    await imposta('#dlg-blocco [name=nome]', 'Concluso E2E');
+    await imposta('#dlg-blocco [name=grado]', '5+');
+    assert.deepEqual(await spunta(), { on: true, bloccata: false }, 'resta un progetto finché non si toglie la spunta');
+    await clic('#dlg-blocco [name=in_apertura]');
+    assert.deepEqual(await spunta(), { on: false, bloccata: false });
+    await clic('#dlg-blocco button[value=ok]');
+    await attendi(`location.hash === '#/blocco/${id}'`);
+    await attendi(`!document.querySelector('.info-testa .apertura') && document.querySelector('#titolo').textContent === 'Concluso E2E'`,
+      { messaggio: 'concluso: non è più in apertura' });
+    // Pulizia: lo elimino, così i passi seguenti contano gli stessi blocchi di prima
+    await clic('[data-azione=espandi]');
+    await clic('[data-azione=elimina]');
+    await attendi(`document.querySelector('#dlg-conferma').open`);
+    await clic('#dlg-conferma-ok');
+    await attendi(`location.hash === '#/blocchi'`);
+    await codaVuota();
   });
 
   await passo('offline: la modifica resta in coda e parte al ritorno online', async () => {

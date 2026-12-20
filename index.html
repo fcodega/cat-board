@@ -64,11 +64,20 @@
     <form method="dialog" class="modulo">
       <h1 id="dlg-blocco-titolo">Dettagli del blocco</h1>
       <label>Nome
-        <input name="nome" maxlength="60" required autocomplete="off" enterkeyhint="next" autofocus>
+        <input name="nome" maxlength="60" autocomplete="off" enterkeyhint="next" autofocus
+          placeholder="Facoltativo: puoi darlo dopo">
       </label>
       <label>Grado (scala Font)
-        <select name="grado" required data-gradi="Scegli il grado…"></select>
+        <select name="grado" data-gradi="Da definire"></select>
       </label>
+      <p class="testo-tenue" data-campo="nota-server" hidden>Nome e grado per ora sono obbligatori:
+        per poterli lasciare vuoti l'admin deve aggiornare lo script dello Sheet.</p>
+      <label class="spunta">
+        <input type="checkbox" name="in_apertura">
+        <span>🚧 È un progetto in via di apertura <small class="testo-tenue">(prese, nome o grado ancora da decidere)</small></span>
+      </label>
+      <p class="testo-tenue" data-campo="nota-apertura" hidden>Senza nome o grado finisce tra i 🚧 Progetti:
+        lo concludi quando hai deciso tutto.</p>
       <label>Note e descrizione
         <textarea name="note" maxlength="500" rows="3" placeholder="Facoltative: partenza seduta, regole, beta…"></textarea>
       </label>

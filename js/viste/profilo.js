@@ -1,7 +1,9 @@
 import * as dati from '../dati.js';
 import { MOCK, strumentiMock } from '../api.js';
 import { statisticheUtente } from '../logica.js';
-import { esc, formattaData, formattaOra, impostaHeader, conferma, toast } from '../ui.js';
+import {
+  esc, formattaData, formattaOra, impostaHeader, conferma, toast, testoGrado, nomeBlocco,
+} from '../ui.js';
 import { voceBlocco } from './lista.js';
 
 function barre(righe, campo, extra = () => '') {
@@ -23,7 +25,8 @@ export function monta(main) {
     if (!me) return;
     const der = dati.getDerivato();
     const st = statisticheUtente(der, me.id);
-    const progetti = der.blocchi.filter((b) => b.progetto);
+    const obiettivi = der.blocchi.filter((b) => b.progetto);
+    const mieiInApertura = der.blocchi.filter((b) => b.in_apertura && b.tracciatore_id === me.id);
     const sync = dati.getSync();
     main.innerHTML = `
       <div class="profilo">
@@ -53,19 +56,24 @@ export function monta(main) {
             : '<p class="testo-tenue">Nessun benchmark salito per ora.</p>'}
         </section>
 
-        <section class="sezione" aria-labelledby="t-progetti">
-          <h2 id="t-progetti">Progetti attivi (${progetti.length})</h2>
-          ${progetti.length
-            ? `<ul class="lista-blocchi" style="padding:0">${progetti.map(voceBlocco).join('')}</ul>`
-            : '<p class="testo-tenue">Nessun progetto. Aggiungine uno dalla pagina di un blocco.</p>'}
+        <section class="sezione" aria-labelledby="t-obiettivi">
+          <h2 id="t-obiettivi">Obiettivi (${obiettivi.length})</h2>
+          ${obiettivi.length
+            ? `<ul class="lista-blocchi" style="padding:0">${obiettivi.map(voceBlocco).join('')}</ul>`
+            : '<p class="testo-tenue">Nessun obiettivo. Aggiungi i blocchi che vuoi chiudere dalla loro pagina.</p>'}
         </section>
+
+        ${mieiInApertura.length ? `<section class="sezione" aria-labelledby="t-apertura">
+          <h2 id="t-apertura">🚧 I tuoi progetti in apertura (${mieiInApertura.length})</h2>
+          <ul class="lista-blocchi" style="padding:0">${mieiInApertura.map(voceBlocco).join('')}</ul>
+        </section>` : ''}
 
         <section class="sezione" aria-labelledby="t-storico">
           <h2 id="t-storico">Storico salite (${st.salite.length})</h2>
           ${st.salite.length ? `<ul class="storico">${st.salite.map((s) => `
             <li><a href="#/blocco/${esc(s.blocco_id)}">
-              <span class="g">${esc(s.blocco.grado)}</span>
-              <span><b>${esc(s.blocco.nome)}</b>${s.flash ? ' ⚡' : ''}<br>
+              <span class="g">${esc(testoGrado(s.blocco))}</span>
+              <span><b>${esc(nomeBlocco(s.blocco))}</b>${s.flash ? ' ⚡' : ''}<br>
                 <span class="quando">${formattaData(s.data)}${s.grado_proposto ? ` · proposto ${esc(s.grado_proposto)}` : ''}</span></span>
               ${s.blocco.benchmark ? '<span class="badge bench" title="Benchmark">★ B</span>' : '<span></span>'}
             </a></li>`).join('')}</ul>` : '<p class="testo-tenue">Le tue salite compariranno qui.</p>'}

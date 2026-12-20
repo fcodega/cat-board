@@ -45,6 +45,58 @@ export function formattaOra(ms) {
 }
 
 /** Fascia di colore del grado (bordo della pastiglia). */
+/** Grado da mostrare: "?" se il tracciatore non l'ha ancora deciso. */
+export const testoGrado = (b) => b.grado || '?';
+/** Nome da mostrare: i blocchi si possono salvare anche senza nome. */
+export const nomeBlocco = (b) => b.nome || 'Senza nome';
+
+/**
+ * Festa per una salita: un gatto grande al centro e una pioggia di gattini.
+ * Con "riduci movimento" solo il gatto che appare e scompare, senza spostamenti.
+ */
+export function festeggia({ flash = false } = {}) {
+  const ridotto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const strato = document.createElement('div');
+  strato.className = 'festa';
+  strato.setAttribute('aria-hidden', 'true');
+  const gatto = document.createElement('span');
+  gatto.className = 'festa-gatto';
+  gatto.textContent = flash ? '😻' : '😸';
+  strato.append(gatto);
+  document.body.append(strato);
+  const animazioni = [];
+  if (ridotto) {
+    animazioni.push(gatto.animate([{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }],
+      { duration: 1400, fill: 'forwards' }));
+  } else {
+    animazioni.push(gatto.animate([
+      { transform: 'translate(-50%, -50%) scale(.2) rotate(-25deg)', opacity: 0 },
+      { transform: 'translate(-50%, -50%) scale(1.2) rotate(8deg)', opacity: 1, offset: 0.3 },
+      { transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', opacity: 1, offset: 0.7 },
+      { transform: 'translate(-50%, -90%) scale(.9) rotate(0deg)', opacity: 0 },
+    ], { duration: 1700, easing: 'cubic-bezier(.2, .8, .3, 1)', fill: 'forwards' }));
+    const emoji = flash ? ['🐱', '⚡', '😺', '✨', '🐾', '😻'] : ['🐱', '😺', '🐾', '✨', '😸'];
+    const quanti = flash ? 26 : 18;
+    for (let i = 0; i < quanti; i++) {
+      const c = document.createElement('span');
+      c.className = 'festa-coriandolo';
+      c.textContent = emoji[i % emoji.length];
+      strato.append(c);
+      const angolo = (i / quanti) * Math.PI * 2 + Math.random() * 0.5;
+      const dist = 110 + Math.random() * 150;
+      const dx = Math.cos(angolo) * dist;
+      const dy = Math.sin(angolo) * dist - 60;
+      const giro = Math.round(Math.random() * 120 - 60);
+      animazioni.push(c.animate([
+        { transform: 'translate(-50%, -50%) scale(.3)', opacity: 0 },
+        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1) rotate(${giro}deg)`, opacity: 1, offset: 0.45 },
+        { transform: `translate(calc(-50% + ${dx * 1.15}px), calc(-50% + ${dy + 160}px)) scale(.8) rotate(${giro * 2}deg)`, opacity: 0 },
+      ], { duration: 1300 + Math.random() * 500, delay: Math.random() * 150, easing: 'cubic-bezier(.15, .7, .35, 1)', fill: 'forwards' }));
+    }
+  }
+  Promise.all(animazioni.map((a) => a.finished)).catch(() => {}).finally(() => strato.remove());
+}
+
 export function classeGrado(g) {
   const i = GRADI.indexOf(g);
   if (i < 0) return '';

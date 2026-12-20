@@ -73,15 +73,36 @@ export function erroriPrese(prese) {
   return errori;
 }
 
-export function erroriBlocco({ nome, grado, note, prese }) {
+/** Dalla versione 1.2.0 il server accetta blocchi senza nome e senza grado (da decidere dopo). */
+export const VERSIONE_NOME_GRADO_FACOLTATIVI = '1.2.0';
+
+/** true se la versione v (es. "1.10.0") è almeno min. Versione mancante = server vecchio. */
+export function versioneAlmeno(v, min) {
+  if (!v) return false;
+  const a = String(v).split('.').map(Number);
+  const b = String(min).split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  }
+  return true;
+}
+
+/**
+ * Errori di un blocco (lista vuota = tutto ok). Nome e grado sono facoltativi
+ * ("senza nome", "grado da definire"), tranne con un server vecchio che li richiede.
+ */
+export function erroriBlocco({ nome, grado, note, prese }, { nomeGradoFacoltativi = true } = {}) {
   const errori = [];
   const n = String(nome || '').trim();
-  if (!n) errori.push('Dai un nome al blocco.');
+  if (!n && !nomeGradoFacoltativi) errori.push('Dai un nome al blocco.');
   if (n.length > MAX_NOME) errori.push(`Il nome può avere al massimo ${MAX_NOME} caratteri.`);
-  if (!GRADI.includes(grado)) errori.push('Scegli il grado.');
+  if (grado ? !GRADI.includes(grado) : !nomeGradoFacoltativi) errori.push('Scegli il grado.');
   if (String(note || '').length > MAX_NOTE) errori.push(`Le note possono avere al massimo ${MAX_NOTE} caratteri.`);
   return errori.concat(erroriPrese(prese));
 }
+
+/** Progetto in via di apertura: scelto dal tracciatore, e comunque finché mancano nome o grado (come sul server). */
+export const inApertura = (b) => b.in_apertura === true || !String(b.nome || '').trim() || !b.grado;
 
 export function puoModificare(blocco, me) {
   return !!me && (me.admin === true || (!blocco.benchmark && blocco.tracciatore_id === me.id));
@@ -106,7 +127,7 @@ export function applicaOp(s, op, me, ora = new Date().toISOString()) {
         ...s,
         blocchi: [...s.blocchi, {
           id: b.id, nome: b.nome, grado: b.grado, tracciatore_id: me.id, prese: b.prese,
-          note: b.note || '', benchmark: false, creato_il: ora, modificato_il: ora,
+          note: b.note || '', benchmark: false, creato_il: ora, modificato_il: ora, in_apertura: inApertura(b),
         }],
       };
     }
@@ -115,7 +136,7 @@ export function applicaOp(s, op, me, ora = new Date().toISOString()) {
       return {
         ...s,
         blocchi: s.blocchi.map((x) => (x.id === b.id && puoModificare(x, me)
-          ? { ...x, nome: b.nome, grado: b.grado, prese: b.prese, note: b.note || '', modificato_il: ora }
+          ? { ...x, nome: b.nome, grado: b.grado, prese: b.prese, note: b.note || '', in_apertura: inApertura(b), modificato_il: ora }
           : x)),
       };
     }
@@ -165,13 +186,16 @@ export function applicaOp(s, op, me, ora = new Date().toISOString()) {
 
 const perDataDesc = (a, b) => String(b.data).localeCompare(String(a.data)) || String(b.id).localeCompare(String(a.id));
 
-/** Grado medio proposto: una proposta per utente (la più recente); null se meno di 2 proposte. */
-export function gradoMedioProposto(salite) {
+/**
+ * Grado medio proposto: una proposta per utente (la più recente); null se le proposte sono
+ * meno di `minimo` (2 di solito; 1 per i blocchi senza grado, dove propone chi lo sale).
+ */
+export function gradoMedioProposto(salite, minimo = 2) {
   const perUtente = new Map();
   for (const sl of [...salite].sort(perDataDesc).reverse()) {
     if (GRADI.includes(sl.grado_proposto)) perUtente.set(sl.utente_id, sl.grado_proposto);
   }
-  if (perUtente.size < 2) return null;
+  if (perUtente.size < minimo || perUtente.size === 0) return null;
   let somma = 0;
   for (const g of perUtente.values()) somma += indiceGrado(g);
   return { grado: GRADI[Math.round(somma / perUtente.size)], n: perUtente.size };
@@ -190,6 +214,9 @@ export function deriva(s, me) {
   const blocchi = s.blocchi.map((b) => {
     const salite = (salitePerBlocco.get(b.id) || []).slice().sort(perDataDesc);
     const scalatori = new Set(salite.map((x) => x.utente_id));
+    const gradoProposto = b.benchmark ? null : gradoMedioProposto(salite, b.grado ? 2 : 1);
+    // Senza grado del tracciatore vale quello proposto da chi l'ha salito (per ordinare, filtrare, statistiche)
+    const gradoEffettivo = b.grado || (gradoProposto && gradoProposto.grado) || '';
     return {
       ...b,
       prese: b.prese.map((p) => (p.tipo === 'piede' ? { ...p, tipo: 'mano' } : p)),
@@ -198,9 +225,10 @@ export function deriva(s, me) {
       nSalite: scalatori.size,
       salitoDaMe: !!me && scalatori.has(me.id),
       progetto: mieiProgetti.has(b.id),
-      gradoProposto: b.benchmark ? null : gradoMedioProposto(salite),
+      gradoProposto,
       preseMancanti: b.prese.filter((p) => !prese.has(p.id)).length,
-      idxGrado: indiceGrado(b.grado),
+      gradoEffettivo,
+      idxGrado: indiceGrado(gradoEffettivo),
     };
   });
   return { utenti, prese, blocchi, perId: new Map(blocchi.map((b) => [b.id, b])) };
@@ -223,21 +251,26 @@ export function filtraBlocchi(blocchi, f) {
   const testo = normalizzaTesto(f.testo);
   const min = f.gradoMin ? indiceGrado(f.gradoMin) : -Infinity;
   const max = f.gradoMax ? indiceGrado(f.gradoMax) : Infinity;
+  const conIntervallo = !!(f.gradoMin || f.gradoMax);
   const out = blocchi.filter((b) => {
     if (testo && !normalizzaTesto(b.nome).includes(testo)) return false;
+    if (conIntervallo && b.idxGrado < 0) return false; // grado da definire: fuori da ogni intervallo
     if (b.idxGrado < min || b.idxGrado > max) return false;
     if (f.tracciatore && b.tracciatore_id !== f.tracciatore) return false;
     if (f.soloBenchmark && !b.benchmark) return false;
-    if (f.stato === 'progetti' && !b.progetto) return false;
+    // I progetti in via di apertura hanno la loro sezione; negli obiettivi personali restano visibili
+    if (f.stato === 'in-apertura') { if (!b.in_apertura) return false; } else if (b.in_apertura && f.stato !== 'obiettivi') return false;
+    if (f.stato === 'obiettivi' && !b.progetto) return false;
     if (f.stato === 'da-fare' && b.salitoDaMe) return false;
     if (f.stato === 'saliti' && !b.salitoDaMe) return false;
     return true;
   });
   const perData = (a, b) => String(b.creato_il).localeCompare(String(a.creato_il));
+  const senzaGradoInFondo = (a, b) => (a.idxGrado < 0) - (b.idxGrado < 0);
   const confronti = {
     data: perData,
-    'grado-su': (a, b) => a.idxGrado - b.idxGrado || perData(a, b),
-    'grado-giu': (a, b) => b.idxGrado - a.idxGrado || perData(a, b),
+    'grado-su': (a, b) => senzaGradoInFondo(a, b) || a.idxGrado - b.idxGrado || perData(a, b),
+    'grado-giu': (a, b) => senzaGradoInFondo(a, b) || b.idxGrado - a.idxGrado || perData(a, b),
     salite: (a, b) => b.nSalite - a.nSalite || perData(a, b),
   };
   return out.sort(confronti[f.ordina] || perData);

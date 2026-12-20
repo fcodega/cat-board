@@ -1,13 +1,19 @@
 import * as dati from '../dati.js';
 import { FILTRI_DEFAULT, ORDINAMENTI, filtraBlocchi, contaFiltriAvanzati, indiceGrado } from '../logica.js';
-import { $, esc, formattaData, classeGrado, impostaHeader, apriModulo, ICONE } from '../ui.js';
+import {
+  $, esc, formattaData, classeGrado, impostaHeader, apriModulo, ICONE, testoGrado, nomeBlocco,
+} from '../ui.js';
 
 const K_FILTRI = 'cb.filtri';
-const STATI = [['tutti', 'Tutti'], ['da-fare', 'Da fare'], ['progetti', 'Progetti'], ['saliti', 'Saliti']];
+// 'obiettivi' = la tua lista personale (prima si chiamava "progetti");
+// 'in-apertura' = i progetti: blocchi in via di apertura, non ancora decisi del tutto.
+const STATI = [['tutti', 'Tutti'], ['da-fare', 'Da fare'], ['obiettivi', 'Obiettivi'], ['saliti', 'Saliti']];
 
 function leggiFiltri() {
   try {
-    return JSON.parse(localStorage.getItem(K_FILTRI)) || {};
+    const f = JSON.parse(localStorage.getItem(K_FILTRI)) || {};
+    if (f.stato === 'progetti') f.stato = 'obiettivi'; // nome vecchio
+    return f;
   } catch (e) {
     return {};
   }
@@ -31,11 +37,12 @@ export function voceBlocco(b) {
     ? `<small title="Grado proposto da chi l'ha salito">≈${esc(b.gradoProposto.grado)}</small>` : '';
   const stato = b.salitoDaMe
     ? '<span class="badge salito">✓ Salito</span>'
-    : b.progetto ? '<span class="badge progetto">Progetto</span>' : '';
+    : b.in_apertura ? '<span class="badge apertura">🚧 In apertura</span>'
+      : b.progetto ? '<span class="badge progetto">Obiettivo</span>' : '';
   return `<li><a class="voce" href="#/blocco/${esc(b.id)}">
-    <span class="grado ${classeGrado(b.grado)}">${esc(b.grado)}${proposto}</span>
+    <span class="grado ${classeGrado(b.grado)}">${esc(testoGrado(b))}${proposto}</span>
     <span class="voce-corpo">
-      <span class="voce-nome">${b.benchmark ? '<span class="badge bench" title="Benchmark">★ B</span>' : ''}${esc(b.nome)}</span>
+      <span class="voce-nome">${b.benchmark ? '<span class="badge bench" title="Benchmark">★ B</span>' : ''}<span class="${b.nome ? '' : 'senza-nome'}">${esc(nomeBlocco(b))}</span></span>
       <span class="voce-meta">${esc(b.nomeTracciatore)} · ${formattaData(b.creato_il)} · ${b.nSalite} ${b.nSalite === 1 ? 'salita' : 'salite'}</span>
     </span>
     <span class="voce-stato">${stato}</span>
@@ -59,6 +66,7 @@ export function monta(main) {
       <div class="chips" role="group" aria-label="Mostra">
         ${STATI.map(([v, t]) => `<button type="button" class="chip" data-stato="${v}" aria-pressed="false">${t}</button>`).join('')}
         <button type="button" class="chip" data-bench aria-pressed="false">★ Benchmark</button>
+        <button type="button" class="chip" data-stato="in-apertura" aria-pressed="false">🚧 Progetti<span class="conta-chip"></span></button>
       </div>
     </div>
     <div id="avvisi"></div>
@@ -87,7 +95,11 @@ export function monta(main) {
       ? `${elenco.length} ${elenco.length === 1 ? 'blocco' : 'blocchi'} · ${ORDINAMENTI[filtri.ordina] || ''}` : '';
 
     let righe = elenco.map(voceBlocco).join('');
-    if (!righe && pronti && dati.getStato().prese.length) {
+    if (!righe && pronti && filtri.stato === 'in-apertura') {
+      righe = `<li class="vuoto"><span class="emoji" aria-hidden="true">🚧</span><p>Nessun progetto in apertura.<br>
+        Quando tracci un blocco e non hai ancora deciso tutto (prese, nome, grado), salvalo come progetto.</p>
+        <a class="btn primario" href="#/nuovo">Nuovo blocco</a></li>`;
+    } else if (!righe && pronti && dati.getStato().prese.length) {
       righe = der.blocchi.length
         ? `<li class="vuoto"><span class="emoji" aria-hidden="true">🔍</span><p>Nessun blocco con questi filtri.</p>
            <button type="button" class="btn" data-azzera>Azzera filtri</button></li>`
@@ -98,6 +110,8 @@ export function monta(main) {
 
     for (const c of main.querySelectorAll('[data-stato]')) c.setAttribute('aria-pressed', String(c.dataset.stato === filtri.stato));
     main.querySelector('[data-bench]').setAttribute('aria-pressed', String(filtri.soloBenchmark));
+    const nApertura = der.blocchi.filter((b) => b.in_apertura).length;
+    $('.conta-chip', main).textContent = nApertura ? ` ${nApertura}` : '';
     $('#btn-filtri .pallino', main).hidden = contaFiltriAvanzati(filtri) === 0;
   }
 

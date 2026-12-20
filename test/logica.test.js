@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GRADI, prossimoTipo, contaTipi, erroriPrese, erroriBlocco, applicaOp, deriva, filtraBlocchi,
+  GRADI, prossimoTipo, contaTipi, erroriPrese, erroriBlocco, applicaOp, deriva, filtraBlocchi, versioneAlmeno,
   gradoMedioProposto, statisticheUtente, statoVuoto, nuovoId, oggiISO, FILTRI_DEFAULT, puoModificare,
 } from '../js/logica.js';
 
@@ -40,8 +40,18 @@ describe('ciclo delle prese', () => {
     assert.equal(erroriPrese(p('partenza')).length, 1);
     assert.equal(erroriPrese(p('partenza', 'partenza', 'partenza', 'top')).length, 1);
     assert.deepEqual(contaTipi(p('mano', 'mano', 'top')), { partenza: 0, mano: 2, top: 1 });
-    assert.ok(erroriBlocco({ nome: '', grado: '6A', prese: p('partenza', 'top') }).length === 1);
     assert.ok(erroriBlocco({ nome: 'x', grado: '9A', prese: p('partenza', 'top') }).length === 1);
+  });
+
+  test('nome e grado facoltativi (si decidono dopo), obbligatori solo con un server vecchio', () => {
+    const p = (...tipi) => tipi.map((tipo, i) => ({ id: `p${i}`, tipo }));
+    assert.deepEqual(erroriBlocco({ nome: '', grado: '', prese: p('partenza', 'top') }), []);
+    assert.equal(erroriBlocco({ nome: '', grado: '', prese: p('partenza', 'top') }, { nomeGradoFacoltativi: false }).length, 2);
+    assert.equal(erroriBlocco({ nome: '', grado: '', prese: p('mano') }).length, 2, 'le prese restano obbligatorie');
+    assert.ok(versioneAlmeno('1.2.0', '1.2.0'));
+    assert.ok(versioneAlmeno('1.10.0', '1.2.0'));
+    assert.ok(!versioneAlmeno('1.1.0', '1.2.0'));
+    assert.ok(!versioneAlmeno(undefined, '1.2.0'), 'versione mancante = server vecchio');
   });
 
   test('ID e date', () => {
@@ -164,10 +174,45 @@ describe('dati derivati', () => {
     assert.deepEqual(nomi({ gradoMin: '6A', gradoMax: '6C+' }), ['b1']);
     assert.deepEqual(nomi({ tracciatore: 'u_giulia' }), ['b3']);
     assert.deepEqual(nomi({ soloBenchmark: true }), ['b2']);
-    assert.deepEqual(nomi({ stato: 'progetti' }), ['b3']);
+    assert.deepEqual(nomi({ stato: 'obiettivi' }), ['b3']);
     assert.deepEqual(nomi({ stato: 'saliti' }), ['b2']);
     assert.deepEqual(nomi({ stato: 'da-fare' }), ['b3', 'b1']);
     assert.deepEqual(nomi({ ordina: 'salite' }), ['b2', 'b1', 'b3']);
+  });
+
+  test('blocco senza grado: vale il grado proposto da chi lo sale (anche uno solo), in fondo se nessuno', () => {
+    const s = statoDemo();
+    s.blocchi.push(
+      { id: 'b4', nome: '', grado: '', tracciatore_id: 'u_marco', prese: [], note: '', benchmark: false, creato_il: '2026-04-01T10:00:00Z' },
+      { id: 'b5', nome: 'Nuovo', grado: '', tracciatore_id: 'u_marco', prese: [], note: '', benchmark: false, creato_il: '2026-05-01T10:00:00Z' },
+    );
+    s.salite.push({ id: 's9', utente_id: 'u_giulia', blocco_id: 'b5', data: '2026-05-02', flash: false, grado_proposto: '7A+', nota: '' });
+    const der = deriva(s, ME);
+    assert.equal(der.perId.get('b4').idxGrado, -1);
+    assert.deepEqual(der.perId.get('b5').gradoProposto, { grado: '7A+', n: 1 });
+    assert.equal(der.perId.get('b5').gradoEffettivo, '7A+');
+    const ids = (f) => filtraBlocchi(der.blocchi, { ...FILTRI_DEFAULT, ...f }).map((b) => b.id);
+    assert.deepEqual(ids({ ordina: 'grado-giu' }), ['b5', 'b2', 'b1', 'b3', 'b4'], 'senza grado in fondo');
+    assert.deepEqual(ids({ ordina: 'grado-su' }), ['b3', 'b1', 'b2', 'b5', 'b4']);
+    assert.ok(!ids({ gradoMax: '8C' }).includes('b4'), 'con un intervallo di gradi i "da definire" restano fuori');
+    assert.ok(ids({}).includes('b4'));
+  });
+
+  test('progetti in apertura: hanno la loro sezione, negli obiettivi personali restano', () => {
+    const s = statoDemo();
+    s.blocchi.push({ id: 'b6', nome: '', grado: '', tracciatore_id: 'u_marco', prese: [], note: '', benchmark: false, in_apertura: true, creato_il: '2026-06-01T10:00:00Z' });
+    s.progetti.push({ utente_id: 'u_marco', blocco_id: 'b6', aggiunto_il: '2026-06-02' });
+    const der = deriva(s, ME);
+    const ids = (f) => filtraBlocchi(der.blocchi, { ...FILTRI_DEFAULT, ...f }).map((b) => b.id);
+    assert.ok(!ids({}).includes('b6'));
+    assert.ok(!ids({ stato: 'da-fare' }).includes('b6'));
+    assert.deepEqual(ids({ stato: 'in-apertura' }), ['b6']);
+    assert.ok(ids({ stato: 'obiettivi' }).includes('b6'));
+    const crea = (blocco) => applicaOp(statoDemo(), { opId: 'o1', action: 'createBlock', dati: { blocco } }, ME, '2026-12-20T10:00:00Z').blocchi.at(-1);
+    assert.equal(crea({ id: 'bn1', nome: 'X', grado: '', prese: [] }).in_apertura, true, 'senza grado è per forza un progetto');
+    assert.equal(crea({ id: 'bn2', nome: '', grado: '6A', prese: [] }).in_apertura, true, 'senza nome anche');
+    assert.equal(crea({ id: 'bn3', nome: 'X', grado: '6A', prese: [], in_apertura: true }).in_apertura, true);
+    assert.equal(crea({ id: 'bn4', nome: 'X', grado: '6A', prese: [] }).in_apertura, false);
   });
 
   test('statistiche utente', () => {

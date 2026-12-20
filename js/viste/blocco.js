@@ -4,7 +4,7 @@ import {
   nuovoId, oggiISO, puoModificare, filtraBlocchi, FILTRI_DEFAULT,
 } from '../logica.js';
 import {
-  $, esc, formattaData, classeGrado, impostaHeader, apriModulo, conferma, toast, ICONE,
+  $, esc, formattaData, classeGrado, impostaHeader, apriModulo, conferma, toast, ICONE, testoGrado, nomeBlocco, festeggia,
 } from '../ui.js';
 import { ordineBlocchi } from './lista.js';
 
@@ -140,7 +140,7 @@ export function monta(main, [idIniziale]) {
     const der = dati.getDerivato();
     const me = dati.getMe();
     const b = der.perId.get(id);
-    impostaHeader({ titolo: b ? b.nome : 'Blocco', indietro: '#/blocchi', azioni: b ? htmlScorri() : '' });
+    impostaHeader({ titolo: b ? nomeBlocco(b) : 'Blocco', indietro: '#/blocchi', azioni: b ? htmlScorri() : '' });
     if (!b) {
       info.innerHTML = `<div class="messaggio"><p>${dati.haDati() ? 'Questo blocco non esiste più.' : 'Caricamento…'}</p>
         <a class="btn" href="#/blocchi">Torna alla lista</a></div>`;
@@ -158,18 +158,24 @@ export function monta(main, [idIniziale]) {
     const modificabile = puoModificare(b, me);
     info.innerHTML = `
       <div class="info-testa">
-        <span class="grado grande ${classeGrado(b.grado)}">${esc(b.grado)}</span>
+        <span class="grado grande ${classeGrado(b.grado)}">${esc(testoGrado(b))}</span>
         <div>
-          <h2>${b.benchmark ? '<span class="badge bench">★ Benchmark</span>' : ''}${esc(b.nome)}</h2>
+          <h2>${b.benchmark ? '<span class="badge bench">★ Benchmark</span>' : ''}<span class="${b.nome ? '' : 'senza-nome'}">${esc(nomeBlocco(b))}</span></h2>
           <p class="voce-meta">di ${esc(b.nomeTracciatore)} · ${formattaData(b.creato_il)} · ${b.nSalite} ${b.nSalite === 1 ? 'salita' : 'salite'}${b.salitoDaMe ? ' · <b>✓ salito da te</b>' : ''}</p>
-          ${b.gradoProposto ? `<p class="proposto">Grado proposto: ≈ ${esc(b.gradoProposto.grado)} (${b.gradoProposto.n} voti)</p>` : ''}
+          ${b.gradoProposto ? `<p class="proposto">Grado proposto: ≈ ${esc(b.gradoProposto.grado)} (${b.gradoProposto.n} ${b.gradoProposto.n === 1 ? 'voto' : 'voti'})</p>` : ''}
+          ${!b.grado && !b.gradoProposto ? '<p class="proposto">Grado da definire: lo propone chi lo sale.</p>' : ''}
+          ${b.in_apertura ? '<p class="apertura">🚧 Progetto in via di apertura: prese, nome o grado possono ancora cambiare.</p>' : ''}
         </div>
       </div>
       <div class="azioni-blocco">
         <button type="button" class="btn ${b.progetto ? 'attivo' : ''}" data-azione="progetto" aria-pressed="${b.progetto}">
-          ${b.progetto ? '★ Rimuovi dai progetti' : '☆ Aggiungi ai progetti'}</button>
+          ${b.progetto ? '★ Togli dagli obiettivi' : '☆ Aggiungi agli obiettivi'}</button>
         <button type="button" class="btn primario" data-azione="salita">✓ Segna salita</button>
       </div>
+      ${b.in_apertura && modificabile ? `<div class="azioni-apertura">
+        <a class="btn" href="#/modifica/${esc(b.id)}">Modifica</a>
+        <button type="button" class="btn" data-azione="concludi">✓ Concludi il progetto</button>
+      </div>` : ''}
       ${b.note ? `<p class="note-blocco">${esc(b.note)}</p>` : ''}
       <button type="button" class="riga-dettagli" data-azione="espandi" aria-expanded="${aperto}" aria-controls="dettagli-blocco">
         <span>${aperto ? 'Nascondi dettagli' : `Dettagli e salite (${b.nSalite})`}</span>${ICONE.su}
@@ -190,7 +196,7 @@ export function monta(main, [idIniziale]) {
 
   async function segnaSalita(b) {
     const dlg = $('#dlg-salita');
-    dlg.querySelector('[data-campo=blocco]').textContent = `${b.nome} · ${b.grado}`;
+    dlg.querySelector('[data-campo=blocco]').textContent = `${nomeBlocco(b)} · ${testoGrado(b)}`;
     dlg.querySelector('[data-campo=nota-benchmark]').hidden = !b.benchmark;
     const oggi = oggiISO();
     const { azione, valori } = await apriModulo(dlg, {
@@ -209,6 +215,7 @@ export function monta(main, [idIniziale]) {
         grado_proposto: valori.grado_proposto, nota: valori.nota.trim(),
       },
     });
+    festeggia({ flash: valori.flash === true });
     toast(valori.flash ? 'Flash registrato ⚡' : 'Salita registrata 💪', { tipo: 'ok' });
   }
 
@@ -227,7 +234,19 @@ export function monta(main, [idIniziale]) {
       }
       case 'progetto':
         dati.esegui('toggleProject', { blocco_id: b.id, attivo: !b.progetto });
-        toast(b.progetto ? 'Tolto dai tuoi progetti' : 'Aggiunto ai tuoi progetti', { durata: 2000 });
+        toast(b.progetto ? 'Tolto dai tuoi obiettivi' : 'Aggiunto ai tuoi obiettivi', { durata: 2000 });
+        break;
+      case 'concludi':
+        // Un blocco concluso ha nome e grado: se mancano si completano da Modifica
+        if (!b.nome || !b.grado) {
+          toast('Per concluderlo dagli un nome e un grado, poi togli la spunta «progetto».', { durata: 4500 });
+          location.hash = `#/modifica/${b.id}`;
+          break;
+        }
+        dati.esegui('updateBlock', {
+          blocco: { id: b.id, nome: b.nome, grado: b.grado, note: b.note || '', prese: b.prese, in_apertura: false },
+        });
+        toast('Progetto concluso: ora è tra i blocchi.', { tipo: 'ok' });
         break;
       case 'salita':
         segnaSalita(b);

@@ -2,6 +2,7 @@ import * as dati from '../dati.js';
 import { Pannello } from '../pannello.js';
 import {
   contaTipi, prossimoTipo, erroriPrese, erroriBlocco, nuovoId, puoModificare, tipoPresa, MAX_PARTENZE, MAX_TOP,
+  versioneAlmeno, VERSIONE_NOME_GRADO_FACOLTATIVI, inApertura,
 } from '../logica.js';
 import { $, impostaHeader, apriModulo, conferma, toast } from '../ui.js';
 
@@ -52,13 +53,13 @@ export function monta(main, [id]) {
       if (tolte) toast(`${tolte} prese non più mappate sono state tolte dal blocco.`, { durata: 5000 });
       iniziale = {
         selezione: b.prese.filter((p) => mappate.has(p.id)).map((p) => [p.id, p.tipo]),
-        campi: { nome: b.nome, grado: b.grado, note: b.note },
+        campi: { nome: b.nome, grado: b.grado, note: b.note, in_apertura: b.in_apertura === true },
       };
     } else {
       const bozza = leggiBozza();
       iniziale = {
         selezione: bozza ? bozza.selezione.filter(([pid]) => mappate.has(pid)).map(([pid, t]) => [pid, tipoPresa(t)]) : [],
-        campi: bozza ? bozza.campi : { nome: '', grado: '', note: '' },
+        campi: bozza ? bozza.campi : { nome: '', grado: '', note: '', in_apertura: false },
       };
     }
     costruito = costruisci(iniziale);
@@ -98,14 +99,8 @@ export function monta(main, [id]) {
       raggio: CONFIG.RAGGIO_PRESA,
       modalita: 'modifica',
       onTapPresa(pid) {
-        const attuale = selezione.get(pid) || null;
-        const conta = contaTipi(lista());
-        const nuovo = prossimoTipo(attuale, conta);
-        if (!attuale && nuovo === 'mano' && conta.partenza >= MAX_PARTENZE) {
-          toast(`Hai già ${MAX_PARTENZE} partenze: questa diventa una mano.`, { durata: 2200 });
-        } else if (attuale === 'mano' && nuovo === null && conta.top >= MAX_TOP) {
-          toast(`Hai già ${MAX_TOP} top.`, { durata: 2200 });
-        }
+        // Niente avvisi mentre si tocca: i contatori sotto bastano, gli errori arrivano su "Avanti"
+        const nuovo = prossimoTipo(selezione.get(pid) || null, contaTipi(lista()));
         if (nuovo) selezione.set(pid, nuovo);
         else selezione.delete(pid);
         pannello.setStati(new Map(selezione));
@@ -132,11 +127,34 @@ export function monta(main, [id]) {
         toast(errori.join(' '), { tipo: 'errore', durata: 4500 });
         return;
       }
+      // Nome e grado si possono decidere dopo, se lo script nello Sheet è aggiornato (versione 1.2.0)
+      const facoltativi = versioneAlmeno(dati.getStato().versione, VERSIONE_NOME_GRADO_FACOLTATIVI);
       const { azione, valori } = await apriModulo($('#dlg-blocco'), {
         valori: campi,
-        valida: (v) => erroriBlocco({ ...v, prese: lista() }),
+        prepara: (form) => {
+          form.elements.nome.required = !facoltativi;
+          form.elements.grado.required = !facoltativi;
+          form.elements.grado.options[0].textContent = facoltativi ? 'Da definire' : 'Scegli il grado…';
+          form.querySelector('[data-campo=nota-server]').hidden = facoltativi;
+          // Progetto in via di apertura: si può scegliere; senza nome o grado lo è per forza
+          const spunta = form.elements.in_apertura;
+          spunta.closest('label').hidden = !facoltativi;
+          let scelta = spunta.checked; // quello che ha scelto l'utente, quando può scegliere
+          const aggiornaSpunta = (e) => {
+            // Il tocco sulla spunta arriva prima come "input": la scelta va presa da lì, subito
+            if (e && e.target === spunta && !spunta.disabled) scelta = spunta.checked;
+            const manca = !form.elements.nome.value.trim() || !form.elements.grado.value;
+            spunta.disabled = manca;
+            spunta.checked = manca || scelta;
+            form.querySelector('[data-campo=nota-apertura]').hidden = !manca || !facoltativi;
+          };
+          form.oninput = aggiornaSpunta;
+          form.onchange = aggiornaSpunta;
+          aggiornaSpunta();
+        },
+        valida: (v) => erroriBlocco({ ...v, prese: lista() }, { nomeGradoFacoltativi: facoltativi }),
       });
-      campi = { nome: valori.nome, grado: valori.grado, note: valori.note };
+      campi = { nome: valori.nome, grado: valori.grado, note: valori.note, in_apertura: valori.in_apertura === true };
       salvaBozza();
       if (azione !== 'ok') return;
       const blocco = {
@@ -145,11 +163,13 @@ export function monta(main, [id]) {
         grado: campi.grado,
         note: campi.note.trim(),
         prese: lista(),
+        in_apertura: facoltativi && campi.in_apertura,
       };
+      const progetto = facoltativi && inApertura(blocco);
       dati.esegui(modifica ? 'updateBlock' : 'createBlock', { blocco });
       if (!modifica) scriviBozza(null);
       location.replace(`#/blocco/${blocco.id}`);
-      toast(modifica ? 'Blocco aggiornato' : 'Blocco creato 🎉', { tipo: 'ok' });
+      toast(progetto ? 'Salvato tra i 🚧 Progetti' : modifica ? 'Blocco aggiornato' : 'Blocco creato 🎉', { tipo: 'ok' });
     });
 
     return {

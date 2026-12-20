@@ -18,7 +18,7 @@
  * Tutti i permessi sono verificati qui, non solo nell'interfaccia.
  */
 
-const VERSIONE = '1.1.0';
+const VERSIONE = '1.2.0';
 
 const SESSIONE_GIORNI = 180;              // durata del login sul telefono
 const MAX_TENTATIVI = 5;                  // PIN sbagliati per nome prima del blocco temporaneo
@@ -41,8 +41,8 @@ const SCHEMI = {
   sessioni: { colonne: ['token', 'utente_id', 'scadenza'], tipi: {} },
   prese: { colonne: ['id', 'x', 'y'], tipi: { x: 'num', y: 'num' } },
   blocchi: {
-    colonne: ['id', 'nome', 'grado', 'tracciatore_id', 'prese_json', 'note', 'benchmark', 'creato_il', 'modificato_il', 'eliminato'],
-    tipi: { benchmark: 'bool', eliminato: 'bool' },
+    colonne: ['id', 'nome', 'grado', 'tracciatore_id', 'prese_json', 'note', 'benchmark', 'creato_il', 'modificato_il', 'eliminato', 'in_apertura'],
+    tipi: { benchmark: 'bool', eliminato: 'bool', in_apertura: 'bool' },
   },
   progetti: { colonne: ['utente_id', 'blocco_id', 'aggiunto_il'], tipi: {} },
   salite: {
@@ -263,7 +263,7 @@ function leggiTutto_(me) {
       return {
         id: b.id, nome: b.nome, grado: b.grado, tracciatore_id: b.tracciatore_id,
         prese: leggiPrese_(b.prese_json), note: b.note, benchmark: b.benchmark,
-        creato_il: b.creato_il, modificato_il: b.modificato_il,
+        creato_il: b.creato_il, modificato_il: b.modificato_il, in_apertura: b.in_apertura,
       };
     }),
     progetti: tabella_('progetti').righe
@@ -278,6 +278,7 @@ function leggiTutto_(me) {
         };
       }),
     utenti: tabella_('utenti').righe.map(pubblico_),
+    versione: VERSIONE, // l'app la usa per sapere cosa accetta il server
   };
 }
 
@@ -306,7 +307,7 @@ function createBlock_(req, me) {
   blocchi.aggiungi({
     id: b.id, nome: b.nome, grado: b.grado, tracciatore_id: me.id,
     prese_json: JSON.stringify(b.prese), note: b.note, benchmark: false,
-    creato_il: ora, modificato_il: ora, eliminato: false,
+    creato_il: ora, modificato_il: ora, eliminato: false, in_apertura: b.in_apertura,
   });
   return { id: b.id };
 }
@@ -316,7 +317,8 @@ function updateBlock_(req, me) {
   const rec = bloccoVivo_(b.id);
   richiediModifica_(rec, me);
   tabella_('blocchi').aggiorna(rec, {
-    nome: b.nome, grado: b.grado, prese_json: JSON.stringify(b.prese), note: b.note, modificato_il: adesso_(),
+    nome: b.nome, grado: b.grado, prese_json: JSON.stringify(b.prese), note: b.note, in_apertura: b.in_apertura,
+    modificato_il: adesso_(),
   });
   return { id: b.id };
 }
@@ -415,9 +417,10 @@ function saveHolds_(req, me) {
 function validaBlocco_(b) {
   if (!b || typeof b !== 'object') throw errore_('NON_VALIDO', 'Dati del blocco mancanti.');
   const id = validaId_(b.id, 'blocco');
-  const nome = testo_(b.nome, 60, 'nome', true);
-  const grado = String(b.grado || '');
-  if (GRADI.indexOf(grado) < 0) throw errore_('NON_VALIDO', 'Grado non valido.');
+  // Nome e grado si possono lasciare vuoti (si decidono dopo): '' = senza nome / grado da definire
+  const nome = testo_(b.nome, 60, 'nome', false);
+  const grado = String(b.grado || '').trim();
+  if (grado && GRADI.indexOf(grado) < 0) throw errore_('NON_VALIDO', 'Grado non valido.');
   const note = testo_(b.note, 500, 'note', false);
   if (!Array.isArray(b.prese) || !b.prese.length) throw errore_('NON_VALIDO', 'Seleziona le prese del blocco.');
   if (b.prese.length > 100) throw errore_('NON_VALIDO', 'Troppe prese.');
@@ -440,7 +443,9 @@ function validaBlocco_(b) {
   });
   if (conta.partenza < 1 || conta.partenza > MAX_PARTENZE) throw errore_('NON_VALIDO', 'Servono 1 o 2 prese di partenza.');
   if (conta.top < 1 || conta.top > MAX_TOP) throw errore_('NON_VALIDO', 'Servono 1 o 2 prese di top.');
-  return { id: id, nome: nome, grado: grado, note: note, prese: prese };
+  // Progetto in via di apertura: scelto dal tracciatore, e comunque finché mancano nome o grado
+  const inApertura = b.in_apertura === true || !nome || !grado;
+  return { id: id, nome: nome, grado: grado, note: note, prese: prese, in_apertura: inApertura };
 }
 
 function validaId_(id, cosa) {
@@ -708,7 +713,13 @@ function setup() {
     } else {
       const presenti = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(String);
       const mancanti = colonne.filter(function (c) { return presenti.indexOf(c) < 0; });
-      if (mancanti.length) fatto.push('ATTENZIONE: in "' + nome + '" mancano le colonne ' + mancanti.join(', '));
+      if (mancanti.length) {
+        // Colonne nuove (aggiornamenti dell'app): si aggiungono in fondo, i dati esistenti restano dove sono
+        const da = sh.getLastColumn() + 1;
+        sh.getRange(1, da, 1, mancanti.length).setValues([mancanti]).setFontWeight('bold');
+        sh.getRange(1, da, sh.getMaxRows(), mancanti.length).setNumberFormat('@');
+        fatto.push('aggiunte in "' + nome + '" le colonne ' + mancanti.join(', '));
+      }
     }
   });
   ['Foglio1', 'Foglio 1', 'Sheet1'].forEach(function (nome) {

@@ -30,6 +30,7 @@ body {
   height: 100dvh;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr); /* niente si allarga oltre lo schermo: i titoli lunghi finiscono con "…" */
   background: var(--bg);
   color: var(--testo);
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -117,6 +118,7 @@ body.senza-barre { grid-template-rows: minmax(0, 1fr); }
 }
 .sync svg { width: 14px; height: 14px; }
 .sync[data-fase="sync"] svg { animation: gira 0.9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sync[data-fase="sync"] svg { animation-duration: 3s; } }
 .sync[data-fase="attesa"] { color: #fcd34d; border-color: rgba(252, 211, 77, .35); }
 .sync[data-fase="errore"] { color: #fca5a5; border-color: rgba(239, 68, 68, .5); }
 @keyframes gira { to { transform: rotate(360deg); } }
@@ -277,6 +279,8 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
   padding: 6px 4px; cursor: pointer; min-height: 32px;
 }
 @keyframes entra { from { transform: translateY(-8px); opacity: 0; } }
+@keyframes compare { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation-name: compare; } }
 
 /* ---------- Login ---------- */
 .login {
@@ -382,6 +386,8 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
 }
 .badge.salito { background: rgba(34, 197, 94, .16); color: #4ade80; }
 .badge.progetto { background: rgba(59, 130, 246, .18); color: #93c5fd; }
+.badge.apertura { background: rgba(245, 165, 36, .16); color: #fcd34d; }
+.conta-chip { font-variant-numeric: tabular-nums; opacity: .8; }
 .badge.bench { background: var(--accento); color: var(--accento-testo); }
 .badge.flash { background: rgba(250, 204, 21, .16); color: #fde047; }
 .badge.admin { background: rgba(168, 85, 247, .2); color: #d8b4fe; }
@@ -400,7 +406,9 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
 }
 .pannello-modifica, .pannello-mappa { cursor: crosshair; }
 .pannello-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.pannello-stage.liscio { transition: transform .22s ease-out; }
+@media (prefers-reduced-motion: no-preference) {
+  .pannello-stage.liscio { transition: transform .22s ease-out; }
+}
 .pannello-stage img {
   display: block;
   width: 100%;
@@ -457,14 +465,17 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
   background: var(--sup);
   border-radius: 18px 18px 0 0;
   box-shadow: 0 -8px 24px rgba(0, 0, 0, .35);
-  transition: max-height .25s ease;
   touch-action: pan-y; /* il browser scorre in verticale, lo swipe orizzontale cambia blocco */
 }
 .pannello-info.aperto { max-height: 78%; }
+@media (prefers-reduced-motion: no-preference) { .pannello-info { transition: max-height .25s ease; } }
 .info-testa { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
 .info-testa h2 { margin: 0; font-size: 1.15rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .info-testa p { margin: 2px 0 0; }
 .proposto { color: #fde68a; font-size: .85rem; }
+.apertura { color: #fcd34d; font-size: .85rem; }
+.azioni-apertura { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.spunta input:disabled { opacity: .6; }
 .pannello-info:not(.aperto) .note-blocco {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -489,7 +500,8 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
   font-weight: 650;
   cursor: pointer;
 }
-.riga-dettagli svg { width: 20px; height: 20px; transition: transform .2s; transform: rotate(180deg); }
+.riga-dettagli svg { width: 20px; height: 20px; transform: rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) { .riga-dettagli svg { transition: transform .2s; } }
 .pannello-info.aperto .riga-dettagli svg { transform: none; }
 .azioni-blocco { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .azioni-blocco .btn { white-space: normal; text-align: center; line-height: 1.15; padding: 6px 10px; }
@@ -562,6 +574,10 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
 
 /* ---------- Swipe tra i blocchi ---------- */
 .naviga-blocchi { display: flex; align-items: center; border-radius: 14px; background: rgba(255, 255, 255, .07); }
+/* Barra stretta: si accorcia il titolo, non le frecce; l'indicatore di sincronizzazione resta solo icona */
+.azioni-header, .sync { flex-shrink: 0; }
+.barra-alta:has(.naviga-blocchi) .sync { padding: 4px 8px; }
+.barra-alta:has(.naviga-blocchi) .sync span { display: none; }
 .naviga-blocchi .btn-icona { width: 40px; height: 44px; }
 .naviga-blocchi .btn-icona svg { width: 18px; height: 18px; }
 .pos-blocco {
@@ -582,6 +598,14 @@ html:active-view-transition-type(indietro)::view-transition-old(vista) { animati
 html:active-view-transition-type(indietro)::view-transition-new(vista) { animation: .3s ease-in-out both vt-entra-da-sinistra; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* ---------- Blocchi senza nome o senza grado ---------- */
+.senza-nome { font-style: italic; color: var(--tenue); }
+
+/* ---------- Festa per una salita (animata da festeggia() in ui.js) ---------- */
+.festa { position: fixed; inset: 0; z-index: 50; pointer-events: none; overflow: hidden; }
+.festa-gatto, .festa-coriandolo { position: absolute; left: 50%; top: 42%; line-height: 1; opacity: 0; }
+.festa-gatto { font-size: 7.5rem; filter: drop-shadow(0 10px 24px rgba(0, 0, 0, .45)); }
+.festa-coriandolo { font-size: 1.9rem; }

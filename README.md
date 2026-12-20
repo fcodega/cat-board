@@ -1,7 +1,7 @@
 # 🐱 Cat Climbing
 
 Web app per il pannello d'arrampicata di casa, in stile MoonBoard: blocchi tracciati sulla foto del pannello,
-progetti, salite, benchmark e statistiche. Si usa dallo smartphone e si aggiunge alla schermata Home come un'app.
+obiettivi, progetti in apertura, salite, benchmark e statistiche. Si usa dallo smartphone e si aggiunge alla schermata Home come un'app.
 
 - **Costo zero**: sito su GitHub Pages, dati in un Google Sheet, "server" in Google Apps Script.
 - **Niente installazioni** per gli amici: basta il link e un PIN.
@@ -51,6 +51,8 @@ Usa sempre l'account **proprietario** dello Sheet (un account Google personale, 
    Se invece compare *"Questa app è bloccata"*, vedi [Problemi frequenti](#12-problemi-frequenti).
 7. Torna allo Sheet: ora ci sono le schede `utenti`, `sessioni`, `prese`, `blocchi`, `progetti`, `salite`
    (con le intestazioni in prima riga) e la scheda vuota `Foglio1` è sparita.
+   La scheda `progetti` contiene gli **obiettivi** personali (nell'app si chiamano così; la scheda ha tenuto il nome
+   di prima). Se un aggiornamento dell'app aggiunge colonne nuove, rilancia `setup`: le aggiunge in fondo.
 
 `setup` si può rilanciare quando vuoi: crea solo ciò che manca e non tocca le schede che contengono dati.
 
@@ -82,7 +84,7 @@ Nella scheda `utenti` vedrai il nome, ma il PIN è salvato solo come *hash* con 
 4. Clicca **Esegui il deployment** (se lo chiede, autorizza di nuovo come al punto 1.6).
 5. Copia l'**URL dell'app web**: è lungo e finisce con **`/exec`**.
 6. Prova: incolla l'URL nel browser. Deve comparire una riga come
-   `{"ok":true,"app":"Cat Climbing","versione":"1.1.0"}`.
+   `{"ok":true,"app":"Cat Climbing","versione":"1.2.0"}`.
 
 > ⚠️ **Se in futuro modifichi `Code.gs`**, salvare non basta: vai su
 > **Esegui il deployment → Gestisci deployment**, clicca la **matita** ✏️, in **Versione** scegli
@@ -168,26 +170,34 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
 ## 8. Come si usa
 
 - **Blocchi**: la lista con grado, nome, tracciatore, data e numero di salite.
-  Badge: **★ B** = benchmark, **✓ Salito** = l'hai salito, **Progetto** = è tra i tuoi progetti.
-  Sotto il grado, **≈6C** è il grado medio proposto da chi l'ha salito (se le proposte sono almeno 2).
-  In alto: ricerca per nome, filtri rapidi (*Tutti, Da fare, Progetti, Saliti, Benchmark*) e,
+  Badge: **★ B** = benchmark, **✓ Salito** = l'hai salito, **Obiettivo** = è tra i tuoi obiettivi,
+  **🚧 In apertura** = progetto non ancora concluso. Il grado **?** vuol dire "da definire".
+  Sotto il grado, **≈6C** è il grado medio proposto da chi l'ha salito (se le proposte sono almeno 2;
+  per i blocchi senza grado basta una).
+  In alto: ricerca per nome, filtri rapidi (*Tutti, Da fare, Obiettivi, Saliti, Benchmark, 🚧 Progetti*) e,
   con l'icona dei cursori, filtri per grado e tracciatore e l'ordinamento (data, grado, salite).
 - **Nuovo blocco**: tocca le prese più volte per cambiarne il ruolo:
   🟢 **partenza** → 🔵 **mano** → 🔴 **top** → nessuno.
   Non ci sono prese "solo piede": vale sempre **feet follow hands** (i piedi vanno sulle prese segnate del blocco)
   e in più **tutti i piedini della base**, che valgono sempre e non si segnano.
-  Servono 1 o 2 partenze e 1 o 2 top. Poi **Avanti**: nome, grado (scala Font, da 4 a 8C) e note.
+  Servono 1 o 2 partenze e 1 o 2 top: se manca qualcosa lo dice quando premi **Avanti**.
+  Poi nome, grado (scala Font, da 4 a 8C) e note: **nome e grado si possono lasciare vuoti** e decidere dopo.
   La bozza resta salvata se esci a metà.
+- **🚧 Progetti** (blocchi in via di apertura): un blocco senza nome o senza grado, oppure con la spunta
+  *"È un progetto in via di apertura"*, sta nella sezione **🚧 Progetti** della lista e non tra i blocchi normali.
+  Si può comunque provare e segnare come salito. Quando hai deciso tutto, dalla sua pagina premi
+  **Concludi il progetto** (servono nome e grado) e passa tra i blocchi.
 - **Scorrere tra i blocchi**: nella pagina di un blocco fai **swipe a sinistra/destra** (sulla foto non ingrandita
   o sulla parte sotto) per passare al successivo/precedente, nello stesso ordine e con gli stessi filtri della lista.
   In alto ci sono anche le frecce **‹ 3/12 ›** (e da computer i tasti freccia). Il tasto indietro riporta alla lista.
-- **Pagina del blocco**: la foto con le prese colorate (zoom con due dita), **Aggiungi ai progetti**,
-  **Segna salita** (data, flash, grado proposto, nota). Segnare una salita toglie il blocco dai progetti.
+- **Pagina del blocco**: la foto con le prese colorate (zoom con due dita), **Aggiungi agli obiettivi**
+  (la tua lista dei blocchi che vuoi chiudere), **Segna salita** (data, flash, grado proposto, nota):
+  segnare una salita toglie il blocco dagli obiettivi e fa festa con i gatti 😸.
   In **Dettagli e salite** trovi chi l'ha salito e quando, e i pulsanti **Modifica / Elimina**
   (solo per chi l'ha tracciato e per l'admin) e **Rendi benchmark** (solo admin).
 - **Benchmark**: blocchi "ufficiali" scelti dall'admin. Hanno grado fisso e solo l'admin può modificarli o cancellarli.
 - **Profilo**: blocchi saliti, flash, grado massimo, salite per grado, benchmark saliti per grado,
-  progetti attivi, storico delle salite, pulsante **Esci**.
+  obiettivi, i tuoi progetti in apertura, storico delle salite, pulsante **Esci**.
 - **Indicatore in alto a destra**: compare solo quando serve. *"Salvataggio…"* = sta inviando;
   *"N in attesa"* = modifiche ancora da inviare; *"Offline · N in attesa"* = niente rete, riprova da solo
   (oppure toccalo per riprovare subito). Le modifiche in attesa non si perdono chiudendo l'app.
