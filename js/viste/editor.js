@@ -1,7 +1,7 @@
 import * as dati from '../dati.js';
 import { Pannello } from '../pannello.js';
 import {
-  contaTipi, prossimoTipo, erroriPrese, erroriBlocco, nuovoId, puoModificare, MAX_PARTENZE, MAX_TOP,
+  contaTipi, prossimoTipo, erroriPrese, erroriBlocco, nuovoId, puoModificare, tipoPresa, MAX_PARTENZE, MAX_TOP,
 } from '../logica.js';
 import { $, impostaHeader, apriModulo, conferma, toast } from '../ui.js';
 
@@ -57,7 +57,7 @@ export function monta(main, [id]) {
     } else {
       const bozza = leggiBozza();
       iniziale = {
-        selezione: bozza ? bozza.selezione.filter(([pid]) => mappate.has(pid)) : [],
+        selezione: bozza ? bozza.selezione.filter(([pid]) => mappate.has(pid)).map(([pid, t]) => [pid, tipoPresa(t)]) : [],
         campi: bozza ? bozza.campi : { nome: '', grado: '', note: '' },
       };
     }
@@ -73,8 +73,8 @@ export function monta(main, [id]) {
       <div class="barra-editor">
         <div class="contatori" id="contatori" aria-live="polite"></div>
         <p class="suggerimento">Tocca una presa più volte: <b style="color:var(--c-partenza)">partenza</b> →
-          <b style="color:var(--c-mano)">mano</b> → <b style="color:var(--c-piede)">piede</b> →
-          <b style="color:var(--c-top)">top</b> → nessuna.</p>
+          <b style="color:var(--c-mano)">mano</b> → <b style="color:var(--c-top)">top</b> → nessuna.
+          I piedi seguono le mani: si usano solo le prese segnate.</p>
         <div class="barra-editor-azioni">
           <button type="button" class="btn" id="svuota">Svuota</button>
           <button type="button" class="btn primario" id="avanti">Avanti</button>
@@ -89,7 +89,6 @@ export function monta(main, [id]) {
       $('#contatori', main).innerHTML = `
         <span style="--c: var(--c-partenza)" class="${c.partenza < 1 ? 'ko' : ''}">Partenza ${c.partenza}/${MAX_PARTENZE}</span>
         <span style="--c: var(--c-mano)">Mani ${c.mano}</span>
-        <span style="--c: var(--c-piede)">Piedi ${c.piede}</span>
         <span style="--c: var(--c-top)" class="${c.top < 1 ? 'ko' : ''}">Top ${c.top}/${MAX_TOP}</span>`;
       $('#svuota', main).disabled = selezione.size === 0;
     }
@@ -104,7 +103,7 @@ export function monta(main, [id]) {
         const nuovo = prossimoTipo(attuale, conta);
         if (!attuale && nuovo === 'mano' && conta.partenza >= MAX_PARTENZE) {
           toast(`Hai già ${MAX_PARTENZE} partenze: questa diventa una mano.`, { durata: 2200 });
-        } else if (attuale === 'piede' && nuovo === null && conta.top >= MAX_TOP) {
+        } else if (attuale === 'mano' && nuovo === null && conta.top >= MAX_TOP) {
           toast(`Hai già ${MAX_TOP} top.`, { durata: 2200 });
         }
         if (nuovo) selezione.set(pid, nuovo);

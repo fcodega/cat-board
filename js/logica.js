@@ -7,8 +7,9 @@
 
 export const GRADI = ['4', '4+', '5', '5+', '6A', '6A+', '6B', '6B+', '6C', '6C+',
   '7A', '7A+', '7B', '7B+', '7C', '7C+', '8A', '8A+', '8B', '8B+', '8C'];
-export const TIPI = ['partenza', 'mano', 'piede', 'top'];
-export const NOMI_TIPO = { partenza: 'Partenza', mano: 'Mano', piede: 'Piede', top: 'Top' };
+// Niente prese "piede": vale sempre feet follow hands (i piedi vanno solo sulle prese segnate).
+export const TIPI = ['partenza', 'mano', 'top'];
+export const NOMI_TIPO = { partenza: 'Partenza', mano: 'Mano', top: 'Top' };
 export const MAX_PARTENZE = 2;
 export const MAX_TOP = 2;
 export const MAX_NOME = 60;
@@ -31,19 +32,25 @@ export function oggiISO(d = new Date()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** Il vecchio tipo "piede" (il server lo accetta ancora) vale come "mano". */
+export const tipoPresa = (tipo) => (tipo === 'piede' ? 'mano' : tipo);
+
 export function contaTipi(prese) {
-  const c = { partenza: 0, mano: 0, piede: 0, top: 0 };
-  for (const p of prese) if (p.tipo in c) c[p.tipo]++;
+  const c = { partenza: 0, mano: 0, top: 0 };
+  for (const p of prese) {
+    const t = tipoPresa(p.tipo);
+    if (t in c) c[t]++;
+  }
   return c;
 }
 
 /**
- * Tipo successivo al tocco: nessuno → partenza → mano → piede → top → nessuno.
+ * Tipo successivo al tocco: nessuno → partenza → mano → top → nessuno.
  * Salta partenza/top se ce ne sono già 2.
  */
 export function prossimoTipo(attuale, conteggi) {
-  const ciclo = [null, 'partenza', 'mano', 'piede', 'top'];
-  let i = ciclo.indexOf(attuale || null);
+  const ciclo = [null, 'partenza', 'mano', 'top'];
+  let i = ciclo.indexOf(tipoPresa(attuale) || null);
   for (let passi = 0; passi < ciclo.length; passi++) {
     i = (i + 1) % ciclo.length;
     const t = ciclo[i];
@@ -184,6 +191,7 @@ export function deriva(s, me) {
     const scalatori = new Set(salite.map((x) => x.utente_id));
     return {
       ...b,
+      prese: b.prese.map((p) => (p.tipo === 'piede' ? { ...p, tipo: 'mano' } : p)),
       nomeTracciatore: (utenti.get(b.tracciatore_id) || {}).nome || 'Ex utente',
       salite,
       nSalite: scalatori.size,

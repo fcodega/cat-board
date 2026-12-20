@@ -9,29 +9,37 @@ const ME = { id: 'u_marco', nome: 'Marco', admin: false };
 const ADMIN = { id: 'u_admin', nome: 'Francesco', admin: true };
 
 describe('ciclo delle prese', () => {
-  test('nessuno → partenza → mano → piede → top → nessuno', () => {
-    const zero = { partenza: 0, mano: 0, piede: 0, top: 0 };
+  test('nessuno → partenza → mano → top → nessuno (niente piedi: feet follow hands)', () => {
+    const zero = { partenza: 0, mano: 0, top: 0 };
     const seq = [];
     let t = null;
-    for (let i = 0; i < 5; i++) { t = prossimoTipo(t, zero); seq.push(t); }
-    assert.deepEqual(seq, ['partenza', 'mano', 'piede', 'top', null]);
+    for (let i = 0; i < 4; i++) { t = prossimoTipo(t, zero); seq.push(t); }
+    assert.deepEqual(seq, ['partenza', 'mano', 'top', null]);
   });
 
   test('salta partenza e top quando ce ne sono già 2', () => {
-    const pieno = { partenza: 2, mano: 0, piede: 0, top: 2 };
+    const pieno = { partenza: 2, mano: 0, top: 2 };
     assert.equal(prossimoTipo(null, pieno), 'mano');
-    assert.equal(prossimoTipo('piede', pieno), null);
+    assert.equal(prossimoTipo('mano', pieno), null);
     assert.equal(prossimoTipo('partenza', pieno), 'mano');
+  });
+
+  test('il vecchio tipo "piede" vale come mano', () => {
+    assert.deepEqual(contaTipi([{ id: 'p1', tipo: 'piede' }, { id: 'p2', tipo: 'mano' }]), { partenza: 0, mano: 2, top: 0 });
+    assert.equal(prossimoTipo('piede', { partenza: 0, mano: 0, top: 0 }), 'top');
+    const s = { ...statoVuoto(), blocchi: [{ id: 'bx', nome: 'x', grado: '6A', tracciatore_id: 'u_marco', benchmark: false,
+      prese: [{ id: 'p1', tipo: 'partenza' }, { id: 'p2', tipo: 'piede' }, { id: 'p3', tipo: 'top' }] }] };
+    assert.deepEqual(deriva(s, ME).perId.get('bx').prese.map((p) => p.tipo), ['partenza', 'mano', 'top']);
   });
 
   test('validazione prese', () => {
     const p = (...tipi) => tipi.map((tipo, i) => ({ id: `p${i}`, tipo }));
     assert.equal(erroriPrese(p('partenza', 'top')).length, 0);
-    assert.equal(erroriPrese(p('partenza', 'partenza', 'top', 'top', 'mano', 'piede')).length, 0);
+    assert.equal(erroriPrese(p('partenza', 'partenza', 'top', 'top', 'mano', 'mano')).length, 0);
     assert.equal(erroriPrese(p('mano', 'top')).length, 1);
     assert.equal(erroriPrese(p('partenza')).length, 1);
     assert.equal(erroriPrese(p('partenza', 'partenza', 'partenza', 'top')).length, 1);
-    assert.deepEqual(contaTipi(p('mano', 'mano', 'piede')), { partenza: 0, mano: 2, piede: 1, top: 0 });
+    assert.deepEqual(contaTipi(p('mano', 'mano', 'top')), { partenza: 0, mano: 2, top: 1 });
     assert.ok(erroriBlocco({ nome: '', grado: '6A', prese: p('partenza', 'top') }).length === 1);
     assert.ok(erroriBlocco({ nome: 'x', grado: '9A', prese: p('partenza', 'top') }).length === 1);
   });

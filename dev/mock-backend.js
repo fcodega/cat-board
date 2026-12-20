@@ -25,16 +25,14 @@ const giorniFa = (n) => {
 };
 
 /** Sceglie prese lungo una "linea" verticale della foto segnaposto. */
-function linea(prese, xCentro, banda, { mani = 4, piedi = 2, partenze = 1, top = 1 } = {}) {
+function linea(prese, xCentro, banda, { mani = 4, partenze = 1, top = 1 } = {}) {
   const muro = prese.filter((p) => p.y < 88 && Math.abs(p.x - xCentro) < banda).sort((a, b) => b.y - a.y);
-  const kick = prese.filter((p) => p.y >= 88).sort((a, b) => Math.abs(a.x - xCentro) - Math.abs(b.x - xCentro));
   const scelte = [];
   muro.slice(0, partenze).forEach((p) => scelte.push({ id: p.id, tipo: 'partenza' }));
   const centrali = muro.slice(partenze, muro.length - top);
   const passo = Math.max(1, Math.floor(centrali.length / mani));
   for (let i = 0; i < centrali.length && scelte.length < partenze + mani; i += passo) scelte.push({ id: centrali[i].id, tipo: 'mano' });
   muro.slice(muro.length - top).forEach((p) => scelte.push({ id: p.id, tipo: 'top' }));
-  kick.slice(0, piedi).forEach((p) => scelte.push({ id: p.id, tipo: 'piede' }));
   return scelte;
 }
 

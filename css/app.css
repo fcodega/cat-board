@@ -13,7 +13,6 @@
   --pericolo: #ef4444;
   --c-partenza: #22c55e;
   --c-mano: #3b82f6;
-  --c-piede: #facc15;
   --c-top: #ef4444;
   --tocco: 24px;
   --raggio: 14px;
@@ -412,7 +411,6 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
 .g-libere circle { stroke: rgba(255, 255, 255, .7); stroke-dasharray: 1.2 1; }
 .c-partenza { stroke: var(--c-partenza); }
 .c-mano { stroke: var(--c-mano); }
-.c-piede { stroke: var(--c-piede); }
 .c-top { stroke: var(--c-top); }
 .c-mappa { stroke: #22d3ee; }
 .c-sel { stroke: #f0abfc; }

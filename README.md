@@ -170,7 +170,8 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   In alto: ricerca per nome, filtri rapidi (*Tutti, Da fare, Progetti, Saliti, Benchmark*) e,
   con l'icona dei cursori, filtri per grado e tracciatore e l'ordinamento (data, grado, salite).
 - **Nuovo blocco**: tocca le prese più volte per cambiarne il ruolo:
-  🟢 **partenza** → 🔵 **mano** → 🟡 **piede** → 🔴 **top** → nessuno.
+  🟢 **partenza** → 🔵 **mano** → 🔴 **top** → nessuno.
+  Non ci sono prese "solo piede": vale sempre **feet follow hands**, i piedi si mettono solo sulle prese segnate.
   Servono 1 o 2 partenze e 1 o 2 top. Poi **Avanti**: nome, grado (scala Font, da 4 a 8C) e note.
   La bozza resta salvata se esci a metà.
 - **Pagina del blocco**: la foto con le prese colorate (zoom con due dita), **Aggiungi ai progetti**,

@@ -9,7 +9,7 @@ const CONFIG = self.CATBOARD_CONFIG;
 
 const LEGENDA = `<p class="legenda">
   <span style="--c: var(--c-partenza)">Partenza</span><span style="--c: var(--c-mano)">Mano</span>
-  <span style="--c: var(--c-piede)">Piede</span><span style="--c: var(--c-top)">Top</span></p>`;
+  <span style="--c: var(--c-top)">Top</span><em>piedi sulle prese segnate</em></p>`;
 
 export function monta(main, [id]) {
   main.classList.add('piena');

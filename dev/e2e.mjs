@@ -156,27 +156,24 @@ try {
     await attendi(`document.querySelector('.pannello-stage img').complete`);
     await pausa(150);
     const muro = PRESE.filter((x) => x.y < 88 && x.x > 30 && x.x < 70).sort((a, b) => b.y - a.y);
-    const kick = PRESE.filter((x) => x.y >= 88);
     const partenza = muro[0];
-    const mani = [muro[5], muro[10], muro[15]];
-    const piede = kick[3];
+    const mani = [muro[5], muro[10], muro[15], muro[20]];
     const top = muro[muro.length - 1];
     const toccaN = async (presa, n) => { const pt = await posPresa(presa); for (let i = 0; i < n; i++) await tocca(pt); };
     await toccaN(partenza, 1);
     for (const m of mani) await toccaN(m, 2);
-    await toccaN(piede, 3);
-    await toccaN(top, 4);
+    await toccaN(top, 3);
     const cont = await testo('#contatori');
     assert.match(cont, /Partenza 1\/2/);
-    assert.match(cont, /Mani 3/);
-    assert.match(cont, /Piedi 1/);
+    assert.match(cont, /Mani 4/);
+    assert.doesNotMatch(cont, /Piedi/);
     assert.match(cont, /Top 1\/2/);
     // un tocco in più sulla partenza la trasforma in mano
     await toccaN(partenza, 1);
     assert.match(await testo('#contatori'), /Partenza 0\/2/);
     await clic('#avanti');
     await attendi(`document.querySelector('.toast.errore')`);
-    await toccaN(partenza, 4); // mano → piede → top?? no: mano→piede→top→nessuna→partenza
+    await toccaN(partenza, 3); // mano → top → nessuna → partenza
     assert.match(await testo('#contatori'), /Partenza 1\/2/);
     await scatta('05-editor');
     await clic('#avanti');

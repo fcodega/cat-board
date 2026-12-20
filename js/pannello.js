@@ -119,7 +119,7 @@ export class Pannello {
     this.disegna();
   }
 
-  /** Mappa id presa → tipo (partenza, mano, piede, top). */
+  /** Mappa id presa → tipo (partenza, mano, top). */
   setStati(stati) {
     this.stati = stati;
     this.disegna();
