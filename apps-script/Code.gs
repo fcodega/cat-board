@@ -1,3 +1,7 @@
+/** @OnlyCurrentDoc */
+// ↑ Lo script chiede il permesso solo su QUESTO Sheet, non su tutti i tuoi Fogli Google.
+//   Il permesso ampio ("tutti i fogli") dal 2026 viene spesso bloccato da Google ("Questa app è bloccata").
+
 /**
  * Cat Board — backend su Google Apps Script
  * =========================================
@@ -14,8 +18,6 @@
  * Tutti i permessi sono verificati qui, non solo nell'interfaccia.
  */
 
-// ID dello Sheet: usato solo se lo script non è collegato allo Sheet (riserva).
-const SPREADSHEET_ID = '1cn3j_yZe8ueAXXxF6AF3hq-SVdo1F13HLJbgeC6ct1M';
 const VERSIONE = '1.0.0';
 
 const SESSIONE_GIORNI = 180;              // durata del login sul telefono
@@ -484,6 +486,8 @@ function richiediAdmin_(me) {
  * Accesso allo Sheet
  * ======================================================================== */
 
+// Lo script deve essere collegato allo Sheet (Estensioni → Apps Script): con @OnlyCurrentDoc
+// può usare solo quello, quindi non c'è un ID di riserva da aprire con openById.
 function spreadsheet_() {
   let ss = null;
   try {
@@ -491,7 +495,10 @@ function spreadsheet_() {
   } catch (e) {
     ss = null;
   }
-  return ss || SpreadsheetApp.openById(SPREADSHEET_ID);
+  if (!ss) {
+    throw new Error('Lo script non è collegato allo Sheet: crealo da Estensioni → Apps Script dentro lo Sheet.');
+  }
+  return ss;
 }
 
 function tabella_(nome) {

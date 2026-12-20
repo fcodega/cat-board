@@ -44,9 +44,10 @@ Il database è il Google Sheet **"Cat Board DB"**
 4. Clicca sull'icona del dischetto (**Salva progetto**).
 5. Nella barra in alto, nel menu a tendina delle funzioni, scegli **`setup`** e clicca **▶ Esegui**.
 6. La prima volta Google chiede l'autorizzazione:
-   **Esamina autorizzazioni** → scegli il tuo account → compare *"Google non ha verificato questa app"*
-   → clicca **Avanzate** → **Vai a Cat Board (non sicuro)** → **Consenti**.
-   È normale: l'"app" è lo script che hai appena incollato tu, e lavora solo sul tuo Sheet.
+   **Esamina autorizzazioni** → scegli **l'account proprietario dello Sheet** → **Consenti**.
+   Se compare *"Google non ha verificato questa app"* clicca **Avanzate** → **Vai a Cat Board (non sicuro)**.
+   È normale: l'"app" è lo script che hai appena incollato tu, e lavora solo su questo Sheet.
+   Se invece compare *"Questa app è bloccata"*, vedi [Problemi frequenti](#12-problemi-frequenti).
 7. Torna allo Sheet: ora ci sono le schede `utenti`, `sessioni`, `prese`, `blocchi`, `progetti`, `salite`
    (con le intestazioni in prima riga) e la scheda vuota `Foglio1` è sparita.
 
@@ -228,10 +229,9 @@ Poi metti lo stesso colore in `manifest.json` (`theme_color` e `background_color
   è dentro. "Esci" dal profilo o "Cambia PIN" dal menu dello Sheet lo scollegano. Nella scheda `sessioni`
   c'è solo l'hash del token, quindi chi legge lo Sheet non può usarlo per entrare.
 - L'URL della Web App è pubblico (sta in `config.js`): chiunque può tentare un login, ma non vedere i dati senza PIN.
-- La Web App gira con il tuo account ("Esegui come: Me") e chiede il permesso di gestire i tuoi Fogli Google.
-  Serve per la costante di riserva con l'ID dello Sheet (`openById`). Se preferisci un permesso più stretto
-  (solo questo Sheet), aggiungi `/** @OnlyCurrentDoc */` come prima riga di `Code.gs` e ripubblica:
-  la costante di riserva smette di servire, ma con lo script collegato allo Sheet non è necessaria.
+- La Web App gira con il tuo account ("Esegui come: Me") ma chiede il permesso **solo su questo Sheet**
+  (`/** @OnlyCurrentDoc */` in cima a `Code.gs`), non su tutti i tuoi Fogli Google. Per questo lo script
+  deve essere creato da dentro lo Sheet (Estensioni → Apps Script): uno script separato non funzionerebbe.
 
 **Quote e prestazioni di Google Apps Script** (account Gmail gratuito; i valori possono cambiare,
 vedi la [pagina ufficiale delle quote](https://developers.google.com/apps-script/guides/services/quotas))
@@ -261,6 +261,7 @@ vedi la [pagina ufficiale delle quote](https://developers.google.com/apps-script
 |---|---|
 | "Backend non ancora configurato" | Manca `API_URL` in `config.js` (punto 4). |
 | "Risposta non valida dal server" al login | La Web App non è pubblicata con **Chi ha accesso: Chiunque**, oppure l'URL non finisce con `/exec`. Rifai il punto 3. |
+| *"Questa app è bloccata"* quando autorizzi lo script | Controlla tre cose: 1) stai usando l'account **proprietario dello Sheet**; 2) è un account personale (gli account di lavoro o scuola spesso bloccano gli script); 3) in cima a `Code.gs` c'è `/** @OnlyCurrentDoc */` (versione aggiornata del file). |
 | "Manca la scheda …: esegui setup()" | Esegui `setup` dall'editor Apps Script (punto 1.5). |
 | Ho modificato `Code.gs` ma non cambia nulla | Serve una **Nuova versione** del deployment (riquadro ⚠️ al punto 3). |
 | Il sito non si aggiorna dopo aver caricato file nuovi | Aspetta 1-2 minuti (GitHub Pages), poi chiudi e riapri l'app: compare "Nuova versione disponibile" → **Aggiorna**. |
