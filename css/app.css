@@ -471,6 +471,15 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
 .pannello-info.aperto { max-height: 78%; }
 @media (prefers-reduced-motion: no-preference) { .pannello-info { transition: max-height .25s ease; } }
 .info-testa { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
+.info-testa.con-bench { grid-template-columns: auto minmax(0, 1fr) auto; }
+/* Solo admin: interruttore benchmark accanto al nome */
+.btn-bench {
+  display: grid; justify-items: center; gap: 2px; min-width: 56px; min-height: 52px; padding: 6px 8px;
+  border: 1px solid var(--bordo); border-radius: 12px; background: transparent; color: var(--tenue);
+  font: inherit; font-size: .68rem; font-weight: 600; cursor: pointer;
+}
+.btn-bench .stella { font-size: 1.3rem; line-height: 1; }
+.btn-bench.attivo { color: #fcd34d; border-color: rgba(252, 211, 77, .5); background: rgba(245, 165, 36, .12); }
 .info-testa h2 { margin: 0; font-size: 1.15rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .info-testa p { margin: 2px 0 0; }
 .proposto { color: #fde68a; font-size: .85rem; }

@@ -157,7 +157,7 @@ export function monta(main, [idIniziale]) {
     const aperto = info.classList.contains('aperto');
     const modificabile = puoModificare(b, me);
     info.innerHTML = `
-      <div class="info-testa">
+      <div class="info-testa${me.admin ? ' con-bench' : ''}">
         <span class="grado grande ${classeGrado(b.grado)}">${esc(testoGrado(b))}</span>
         <div>
           <h2>${b.benchmark ? '<span class="badge bench">★ Benchmark</span>' : ''}<span class="${b.nome ? '' : 'senza-nome'}">${esc(nomeBlocco(b))}</span></h2>
@@ -166,6 +166,9 @@ export function monta(main, [idIniziale]) {
           ${!b.grado && !b.gradoProposto ? '<p class="proposto">Grado da definire: lo propone chi lo sale.</p>' : ''}
           ${b.in_apertura ? '<p class="apertura">🚧 Progetto in via di apertura: prese, nome o grado possono ancora cambiare.</p>' : ''}
         </div>
+        ${me.admin ? `<button type="button" class="btn-bench ${b.benchmark ? 'attivo' : ''}" data-azione="benchmark"
+          aria-pressed="${b.benchmark}" title="${b.benchmark ? 'Togli dai benchmark' : 'Rendi benchmark'}">
+          <span class="stella" aria-hidden="true">${b.benchmark ? '★' : '☆'}</span><span>Benchmark</span></button>` : ''}
       </div>
       <div class="azioni-blocco">
         <button type="button" class="btn ${b.progetto ? 'attivo' : ''}" data-azione="progetto" aria-pressed="${b.progetto}">
@@ -187,10 +190,9 @@ export function monta(main, [idIniziale]) {
         ${LEGENDA}
         <h3>Chi l'ha salito (${b.nSalite})</h3>
         ${htmlSalite(b, me, der.utenti)}
-        ${modificabile || me.admin ? `<div class="azioni-secondarie">
-          ${modificabile ? `<a class="btn" href="#/modifica/${esc(b.id)}">Modifica</a>
-            <button type="button" class="btn pericolo" data-azione="elimina">Elimina</button>` : ''}
-          ${me.admin ? `<button type="button" class="btn" data-azione="benchmark">${b.benchmark ? 'Togli benchmark' : '★ Rendi benchmark'}</button>` : ''}
+        ${modificabile ? `<div class="azioni-secondarie">
+          <a class="btn" href="#/modifica/${esc(b.id)}">Modifica</a>
+          <button type="button" class="btn pericolo" data-azione="elimina">Elimina</button>
         </div>` : ''}
         ${!modificabile && b.benchmark && b.tracciatore_id === me.id ? '<p class="testo-tenue">È un benchmark: ora solo l\'admin può modificarlo.</p>' : ''}
       </div>`;

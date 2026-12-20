@@ -126,6 +126,20 @@ try {
     await scatta('03-blocco');
   });
 
+  await passo('admin: benchmark con un tocco accanto al nome', async () => {
+    assert.equal(await p.valuta(`document.querySelector('.btn-bench')?.getAttribute('aria-pressed')`), 'true', 'bdemo3 è benchmark');
+    await vai('#/blocco/bdemo4');
+    await attendi(`document.querySelector('.btn-bench')?.getAttribute('aria-pressed') === 'false'`);
+    await clic('.btn-bench');
+    await attendi(`document.querySelector('.btn-bench')?.getAttribute('aria-pressed') === 'true' && !!document.querySelector('.info-testa .badge.bench')`,
+      { messaggio: 'diventato benchmark' });
+    await clic('.btn-bench');
+    await attendi(`document.querySelector('.btn-bench')?.getAttribute('aria-pressed') === 'false'`, { messaggio: 'tolto dai benchmark' });
+    await codaVuota();
+    await vai('#/blocco/bdemo3');
+    await attendi(`document.querySelector('.btn-bench')`);
+  });
+
   await passo('pinch-zoom con due dita e pulsante "adatta"', async () => {
     const r = await p.valuta(`(() => { const r = document.querySelector('.pannello').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await touch('touchStart', [{ x: r.x - 30, y: r.y }, { x: r.x + 30, y: r.y }]);

@@ -195,7 +195,8 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   segnare una salita toglie il blocco dagli obiettivi e fa festa con i gatti 😸. Da quel momento al posto di
   **Segna salita** c'è **✓ Completato**: toccandolo vedi le salite (la tua si cancella con la ✕, se era sbagliata).
   In **Dettagli e salite** trovi chi l'ha salito e quando, e i pulsanti **Modifica / Elimina**
-  (solo per chi l'ha tracciato e per l'admin) e **Rendi benchmark** (solo admin).
+  (solo per chi l'ha tracciato e per l'admin). L'admin vede accanto al nome il pulsante **☆ Benchmark**:
+  un tocco lo rende benchmark (diventa ★, giallo), un altro tocco lo toglie.
 - **Benchmark**: blocchi "ufficiali" scelti dall'admin. Hanno grado fisso e solo l'admin può modificarli o cancellarli.
 - **Profilo**: blocchi saliti, flash, grado massimo, salite per grado, benchmark saliti per grado,
   obiettivi, i tuoi progetti in apertura, storico delle salite, pulsante **Esci**.
