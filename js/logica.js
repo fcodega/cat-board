@@ -332,3 +332,61 @@ export function progressoPerGrado(der, utenteId, { soloBenchmark = false } = {})
   }
   return [...perGrado.keys()].sort((a, b) => a - b).map((i) => perGrado.get(i));
 }
+
+/* ---------- Training (tabata impostabile) ---------- */
+
+export const TABATA_DEFAULT = Object.freeze({ lavoro: 20, riposo: 10, round: 8, preparazione: 10 });
+export const TABATA_LIMITI = Object.freeze({
+  lavoro: [5, 600], riposo: [0, 600], round: [1, 50], preparazione: [0, 60],
+});
+
+/** Impostazioni lette (da localStorage o da un modulo) riportate a numeri interi nei limiti. */
+export function normalizzaTabata(v = {}) {
+  const out = {};
+  for (const [k, [min, max]] of Object.entries(TABATA_LIMITI)) {
+    const n = Math.round(Number(v[k]));
+    out[k] = Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : TABATA_DEFAULT[k];
+  }
+  return out;
+}
+
+/**
+ * Sequenza delle fasi: preparazione (se > 0), poi per ogni round lavoro e riposo;
+ * niente riposo dopo l'ultimo round né riposi da 0 secondi.
+ */
+export function fasiTabata(imp) {
+  const t = normalizzaTabata(imp);
+  const fasi = [];
+  if (t.preparazione > 0) fasi.push({ tipo: 'preparazione', durata: t.preparazione, round: 0 });
+  for (let r = 1; r <= t.round; r++) {
+    fasi.push({ tipo: 'lavoro', durata: t.lavoro, round: r });
+    if (r < t.round && t.riposo > 0) fasi.push({ tipo: 'riposo', durata: t.riposo, round: r });
+  }
+  return fasi;
+}
+
+export const durataTabata = (imp) => fasiTabata(imp).reduce((s, f) => s + f.durata, 0);
+
+/**
+ * Blocchi da proporre per il training: intorno a 2 gradi sotto il tuo massimo, così si tiene il ritmo.
+ * Punteggio (più basso = meglio): distanza da quel grado, +3 se è al tuo massimo o sopra, -0,5 se l'hai
+ * già fatto (lo conosci), più un pizzico di caso per avere proposte diverse. Niente progetti in apertura.
+ * Senza salite si parte dal grado più comune. `caso` serve ai test.
+ */
+export function proponiTraining(der, utenteId, quanti = 4, caso = Math.random) {
+  const candidati = der.blocchi.filter((b) => !b.in_apertura && b.idxGrado >= 0 && b.prese.length);
+  if (!candidati.length) return { blocchi: [], riferimento: null };
+  const fatto = (b) => b.salite.some((s) => s.utente_id === utenteId);
+  const fatti = candidati.filter(fatto);
+  let base;
+  if (fatti.length) base = Math.max(...fatti.map((b) => b.idxGrado));
+  else {
+    const conta = new Map();
+    for (const b of candidati) conta.set(b.idxGrado, (conta.get(b.idxGrado) || 0) + 1);
+    base = [...conta.entries()].sort((x, y) => y[1] - x[1] || x[0] - y[0])[0][0] + 2;
+  }
+  const obiettivo = base - 2;
+  const punteggio = (b) => Math.abs(b.idxGrado - obiettivo) + (b.idxGrado >= base ? 3 : 0) - (fatto(b) ? 0.5 : 0) + caso() * 0.9;
+  const blocchi = candidati.map((b) => [punteggio(b), b]).sort((x, y) => x[0] - y[0]).slice(0, quanti).map(([, b]) => b);
+  return { blocchi, riferimento: GRADI[Math.min(Math.max(base, 0), GRADI.length - 1)] };
+}

@@ -198,6 +198,12 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   (solo per chi l'ha tracciato e per l'admin). L'admin vede accanto al nome il pulsante **☆ Benchmark**:
   un tocco lo rende benchmark (diventa ★, giallo), un altro tocco lo toglie.
 - **Benchmark**: blocchi "ufficiali" scelti dall'admin. Hanno grado fisso e solo l'admin può modificarli o cancellarli.
+- **Training**: un tabata che ognuno imposta come vuole: **lavoro**, **riposo**, **round** e secondi di
+  **preparazione** (con − e + o scrivendo il numero; ci sono anche tre combinazioni rapide). Le impostazioni
+  restano salvate sul telefono. L'app propone i blocchi da fare, intorno a due gradi sotto il tuo massimo
+  (prima quelli che conosci; **Altri** ne propone di diversi), uno per round. **Inizia** apre il timer a tutto
+  schermo: fase, round, secondi, il blocco con le sue prese, bip negli ultimi 3 secondi e a ogni cambio
+  (se il telefono non è in silenzioso), **Pausa** e **Stop**; lo schermo resta acceso durante il training.
 - **Profilo**, in quattro schede:
   - **Riepilogo**: blocchi saliti, grado massimo, flash, benchmark, giornate, tracciati; un grafico a colonne
     per grado con **fatti / disponibili** (es. 6A 10/15: la parte piena sono quelli fatti) e lo stesso per i benchmark.

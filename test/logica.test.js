@@ -2,7 +2,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GRADI, prossimoTipo, contaTipi, erroriPrese, erroriBlocco, applicaOp, deriva, filtraBlocchi, versioneAlmeno,
-  gradoMedioProposto, statisticheUtente, progressoPerGrado, statoVuoto, nuovoId, oggiISO, FILTRI_DEFAULT, puoModificare,
+  gradoMedioProposto, statisticheUtente, progressoPerGrado, fasiTabata, durataTabata, normalizzaTabata, proponiTraining, statoVuoto, nuovoId, oggiISO, FILTRI_DEFAULT, puoModificare,
 } from '../js/logica.js';
 
 const ME = { id: 'u_marco', nome: 'Marco', admin: false };
@@ -242,5 +242,36 @@ describe('dati derivati', () => {
     assert.equal(st.salite[0].id, 's4', 'storico dal più recente');
     assert.equal(st.tracciati, 1);
     assert.equal(GRADI.length, 21);
+  });
+});
+
+describe('training', () => {
+  test("fasi del tabata: preparazione, lavoro/riposo, niente riposo dopo l'ultimo round", () => {
+    const f = fasiTabata({ lavoro: 30, riposo: 15, round: 3, preparazione: 5 });
+    assert.deepEqual(f.map((x) => `${x.tipo}:${x.durata}:${x.round}`), [
+      'preparazione:5:0', 'lavoro:30:1', 'riposo:15:1', 'lavoro:30:2', 'riposo:15:2', 'lavoro:30:3',
+    ]);
+    assert.equal(durataTabata({ lavoro: 20, riposo: 10, round: 8, preparazione: 10 }), 240);
+    assert.deepEqual(fasiTabata({ lavoro: 10, riposo: 0, round: 2, preparazione: 0 }).map((x) => x.tipo), ['lavoro', 'lavoro']);
+  });
+
+  test('impostazioni fuori dai limiti o non numeriche vengono corrette', () => {
+    assert.deepEqual(normalizzaTabata({ lavoro: 2, riposo: -5, round: 999, preparazione: 'x' }), { lavoro: 5, riposo: 0, round: 50, preparazione: 10 });
+  });
+
+  test("proposta: un po' sotto il tuo massimo, prima i blocchi che conosci", () => {
+    const s = statoDemo();
+    const mk = (id, grado, extra = {}) => ({ id, nome: id, grado, tracciatore_id: 'u_marco', prese: [{ id: 'p1', tipo: 'partenza' }], note: '', benchmark: false, creato_il: '2026-01-01T00:00:00Z', ...extra });
+    s.blocchi = [mk('a6A', '6A'), mk('a6B', '6B'), mk('a6C', '6C'), mk('a7A', '7A'), mk('a7B', '7B'), mk('aperto', '6B', { in_apertura: true })];
+    s.salite = [{ id: 's1', utente_id: 'u_marco', blocco_id: 'a7A', data: '2026-01-02', flash: false, grado_proposto: '' },
+      { id: 's2', utente_id: 'u_marco', blocco_id: 'a6B', data: '2026-01-02', flash: false, grado_proposto: '' }];
+    const der = deriva(s, ME);
+    const { blocchi, riferimento } = proponiTraining(der, 'u_marco', 2, () => 0.5);
+    assert.equal(riferimento, '7A');
+    assert.deepEqual(blocchi.map((b) => b.id).sort(), ['a6B', 'a6C'], 'intorno a 2 gradi sotto il massimo (6C) e il 6B già fatto; niente 7A né progetti');
+    // senza salite: si parte dal grado più comune
+    const nessuno = proponiTraining(der, 'u_giulia', 3, () => 0.5);
+    assert.equal(nessuno.blocchi.length, 3);
+    assert.ok(nessuno.blocchi.every((b) => !b.in_apertura));
   });
 });

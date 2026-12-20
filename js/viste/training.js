@@ -1,0 +1,317 @@
+/**
+ * Training: tabata impostabile (lavoro, riposo, round, preparazione) con i blocchi proposti
+ * in automatico in base al livello. Il timer gira a tutto schermo in un <dialog>, mostra la foto
+ * con le prese del blocco del round, suona negli ultimi 3 secondi e a ogni cambio di fase e
+ * tiene lo schermo acceso (Screen Wake Lock, dove c'è).
+ */
+import * as dati from '../dati.js';
+import { Pannello } from '../pannello.js';
+import {
+  TABATA_DEFAULT, TABATA_LIMITI, normalizzaTabata, fasiTabata, durataTabata, proponiTraining,
+} from '../logica.js';
+import {
+  $, esc, impostaHeader, classeGrado, testoGrado, nomeBlocco, festeggia, ICONE,
+} from '../ui.js';
+
+const CONFIG = self.CATBOARD_CONFIG;
+const K_IMPOSTAZIONI = 'cb.training';
+const CAMPI = [
+  ['lavoro', 'Lavoro', 'secondi', 5],
+  ['riposo', 'Riposo', 'secondi', 5],
+  ['round', 'Round', '', 1],
+  ['preparazione', 'Preparazione', 'secondi', 5],
+];
+const RAPIDI = [
+  ['Classico', { lavoro: 20, riposo: 10, round: 8 }],
+  ['Resistenza', { lavoro: 40, riposo: 20, round: 6 }],
+  ['Forza', { lavoro: 10, riposo: 50, round: 6 }],
+];
+const NOMI_FASE = { preparazione: 'Preparati', lavoro: 'Lavoro', riposo: 'Riposo' };
+
+let propostaIds = null; // resta la stessa tornando sulla pagina, finché non chiedi "Altri"
+
+function leggiImpostazioni() {
+  try {
+    return normalizzaTabata({ ...TABATA_DEFAULT, ...JSON.parse(localStorage.getItem(K_IMPOSTAZIONI) || '{}') });
+  } catch (e) {
+    return { ...TABATA_DEFAULT };
+  }
+}
+function salvaImpostazioni(imp) {
+  try { localStorage.setItem(K_IMPOSTAZIONI, JSON.stringify(imp)); } catch (e) { /* niente */ }
+}
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+export function monta(main) {
+  impostaHeader({ titolo: 'Training' });
+  let imp = leggiImpostazioni();
+
+  function proposta() {
+    const der = dati.getDerivato();
+    const me = dati.getMe();
+    const quanti = Math.min(imp.round, 4);
+    if (propostaIds) {
+      const blocchi = propostaIds.map((id) => der.perId.get(id)).filter(Boolean);
+      if (blocchi.length === Math.min(quanti, propostaIds.length) && blocchi.length) {
+        return { blocchi: blocchi.slice(0, quanti), riferimento: proponiTraining(der, me.id, 0).riferimento };
+      }
+    }
+    const p = proponiTraining(der, me.id, quanti);
+    propostaIds = p.blocchi.map((b) => b.id);
+    return p;
+  }
+
+  function render() {
+    if (!dati.getMe()) return;
+    const p = dati.haDati() ? proposta() : { blocchi: [], riferimento: null };
+    const durata = durataTabata(imp);
+    main.innerHTML = `
+      <div class="training">
+        <section class="sezione scheda-training" aria-labelledby="t-tabata">
+          <h2 id="t-tabata">Tabata</h2>
+          <div class="rapidi" role="group" aria-label="Impostazioni rapide">
+            ${RAPIDI.map(([nome, v]) => `<button type="button" class="chip" data-rapido="${esc(nome)}">${esc(nome)} ${v.lavoro}"/${v.riposo}" × ${v.round}</button>`).join('')}
+          </div>
+          <div class="campi-tabata">
+            ${CAMPI.map(([k, etichetta, unita, passo]) => `
+              <div class="campo-num">
+                <label for="tb-${k}">${etichetta}${unita ? ` <small>(${unita})</small>` : ''}</label>
+                <div class="stepper">
+                  <button type="button" class="btn-icona" data-passo="${k}:-${passo}" aria-label="${etichetta}: meno ${passo}">−</button>
+                  <input id="tb-${k}" name="${k}" type="number" inputmode="numeric" min="${TABATA_LIMITI[k][0]}" max="${TABATA_LIMITI[k][1]}" step="1" value="${imp[k]}">
+                  <button type="button" class="btn-icona" data-passo="${k}:${passo}" aria-label="${etichetta}: più ${passo}">+</button>
+                </div>
+              </div>`).join('')}
+          </div>
+          <p class="durata-tabata" id="durata">Durata totale: <b>${mmss(durata)}</b></p>
+        </section>
+
+        <section class="sezione" aria-labelledby="t-proposti">
+          <div class="riga-titolo">
+            <h2 id="t-proposti">Blocchi proposti</h2>
+            ${p.blocchi.length ? `<button type="button" class="btn" data-azione="altri">${ICONE.aggiorna}<span>Altri</span></button>` : ''}
+          </div>
+          ${p.blocchi.length ? `
+            <p class="testo-tenue">Intorno a due gradi sotto il tuo massimo${p.riferimento ? ` (${esc(p.riferimento)})` : ''}, così tieni il ritmo.
+              ${imp.round > p.blocchi.length ? 'Si ripetono a giro, un blocco per round.' : 'Uno per round.'}</p>
+            <ol class="proposti">${p.blocchi.map((b, i) => `<li><a href="#/blocco/${esc(b.id)}">
+              <span class="num-round">${i + 1}</span>
+              <span class="grado mini ${classeGrado(b.grado)}">${esc(testoGrado(b))}</span>
+              <span class="${b.nome ? '' : 'senza-nome'}">${esc(nomeBlocco(b))}</span></a></li>`).join('')}</ol>`
+            : `<p class="testo-tenue">${dati.haDati() ? 'Ancora nessun blocco da proporre: il timer funziona lo stesso.' : 'Caricamento…'}</p>`}
+        </section>
+
+        <button type="button" class="btn primario grande" data-azione="inizia">▶ Inizia</button>
+        <p class="testo-tenue piccolo">I bip si sentono se il telefono non è in silenzioso. Lo schermo resta acceso durante il training.</p>
+      </div>`;
+  }
+
+  function aggiornaDurata() {
+    const el = $('#durata', main);
+    if (el) el.innerHTML = `Durata totale: <b>${mmss(durataTabata(imp))}</b>`;
+  }
+  function imposta(nuove, { ridisegna = false } = {}) {
+    const primaRound = imp.round;
+    imp = normalizzaTabata({ ...imp, ...nuove });
+    salvaImpostazioni(imp);
+    for (const [k] of CAMPI) {
+      const input = main.querySelector(`[name=${k}]`);
+      if (input && document.activeElement !== input) input.value = imp[k];
+    }
+    aggiornaDurata();
+    if (ridisegna || Math.min(primaRound, 4) !== Math.min(imp.round, 4)) { propostaIds = null; render(); }
+  }
+
+  main.addEventListener('click', (e) => {
+    const passo = e.target.closest('[data-passo]');
+    if (passo) {
+      const [k, d] = passo.dataset.passo.split(':');
+      imposta({ [k]: imp[k] + Number(d) });
+      return;
+    }
+    const rapido = e.target.closest('[data-rapido]');
+    if (rapido) {
+      imposta(RAPIDI.find(([n]) => n === rapido.dataset.rapido)[1]);
+      return;
+    }
+    const az = e.target.closest('[data-azione]');
+    if (!az) return;
+    if (az.dataset.azione === 'altri') { propostaIds = null; render(); }
+    if (az.dataset.azione === 'inizia') avviaTimer(imp, proposta().blocchi);
+  });
+  main.addEventListener('change', (e) => {
+    if (e.target.matches('.campo-num input')) imposta({ [e.target.name]: e.target.value });
+  });
+
+  render();
+  return {
+    aggiorna() {
+      // i dati nuovi non devono cancellare un numero che stai scrivendo
+      if (!main.contains(document.activeElement) || document.activeElement === document.body) render();
+    },
+  };
+}
+
+/* ---------- Timer a tutto schermo ---------- */
+
+let audio = null;
+function preparaAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  try {
+    audio = audio || new AC();
+    if (audio.state === 'suspended') audio.resume();
+  } catch (e) { audio = null; }
+}
+function bip(freq, durata = 0.12, volume = 0.35) {
+  if (!audio) return;
+  try {
+    const t = audio.currentTime;
+    const osc = audio.createOscillator();
+    const g = audio.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    g.gain.setValueAtTime(volume, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + durata);
+    osc.connect(g).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + durata + 0.02);
+  } catch (e) { /* niente */ }
+}
+
+function avviaTimer(imp, blocchi) {
+  const dlg = $('#dlg-timer');
+  const fasi = fasiTabata(imp);
+  if (!fasi.length || dlg.open) return;
+  preparaAudio(); // qui siamo dentro il tocco su "Inizia": iOS permette l'audio solo così
+
+  const box = $('.timer', dlg);
+  const el = (c) => box.querySelector(`[data-campo=${c}]`);
+  const stato = dati.getStato();
+  const bloccoDelRound = (r) => (blocchi.length ? blocchi[(Math.max(r, 1) - 1) % blocchi.length] : null);
+  let pannello = null;
+  const contPannello = $('#timer-pannello', dlg);
+  contPannello.innerHTML = '';
+  if (blocchi.length) {
+    pannello = new Pannello(contPannello, { src: CONFIG.FOTO_PANNELLO, raggio: CONFIG.RAGGIO_PRESA, modalita: 'vista' });
+    pannello.setPrese(stato.prese);
+  }
+  contPannello.parentElement.hidden = !blocchi.length;
+
+  let inizio = performance.now();
+  let pausaDa = null;
+  let indice = -1;
+  let ultimoSecondo = null;
+  let intervallo = 0;
+  let sveglia = null;
+  let finito = false;
+
+  async function tieniAcceso() {
+    try { if ('wakeLock' in navigator) sveglia = await navigator.wakeLock.request('screen'); } catch (e) { sveglia = null; }
+  }
+  function lasciaSpegnere() {
+    try { if (sveglia) sveglia.release(); } catch (e) { /* niente */ }
+    sveglia = null;
+  }
+  const alRitorno = () => { if (document.visibilityState === 'visible' && !finito && !pausaDa) tieniAcceso(); };
+
+  function mostraBlocco(f) {
+    const r = f.tipo === 'riposo' ? f.round + 1 : f.round;
+    const b = bloccoDelRound(r);
+    el('blocco').innerHTML = b
+      ? `${f.tipo === 'lavoro' ? '' : `<span class="testo-tenue">${f.tipo === 'riposo' ? 'Prossimo' : 'Primo'}:</span> `}<span class="grado mini ${classeGrado(b.grado)}">${esc(testoGrado(b))}</span> <b>${esc(nomeBlocco(b))}</b>`
+      : '';
+    if (pannello && b) pannello.setStati(new Map(b.prese.map((p) => [p.id, p.tipo])));
+  }
+
+  function cambiaFase(f) {
+    box.dataset.fase = f.tipo;
+    el('fase').textContent = NOMI_FASE[f.tipo];
+    el('round').textContent = f.round ? `Round ${f.round} di ${imp.round}` : `${imp.round} round`;
+    el('annuncio').textContent = `${NOMI_FASE[f.tipo]}${f.round ? `, round ${f.round} di ${imp.round}` : ''}`;
+    mostraBlocco(f);
+    if (f.tipo === 'lavoro') { bip(990, 0.4); navigator.vibrate?.(250); } else if (f.tipo === 'riposo') { bip(440, 0.4); navigator.vibrate?.([100, 80, 100]); }
+  }
+
+  function fine() {
+    finito = true;
+    clearInterval(intervallo);
+    lasciaSpegnere();
+    box.dataset.fase = 'fine';
+    el('fase').textContent = 'Finito!';
+    el('round').textContent = `${imp.round} round · ${mmss(durataTabata(imp))}`;
+    el('tempo').textContent = '🎉';
+    el('avanzamento').style.width = '100%';
+    el('annuncio').textContent = 'Training finito';
+    el('blocco').textContent = '';
+    $('[data-timer=pausa]', dlg).hidden = true;
+    $('[data-timer=stop]', dlg).textContent = 'Chiudi';
+    bip(880, 0.15); setTimeout(() => bip(880, 0.15), 220); setTimeout(() => bip(1320, 0.5), 440);
+    navigator.vibrate?.([200, 100, 200, 100, 400]);
+    festeggia();
+  }
+
+  function tick() {
+    if (pausaDa || finito) return;
+    const t = (performance.now() - inizio) / 1000;
+    let prima = 0;
+    let i = 0;
+    for (; i < fasi.length && t >= prima + fasi[i].durata; i++) prima += fasi[i].durata;
+    if (i >= fasi.length) { fine(); return; }
+    const f = fasi[i];
+    if (i !== indice) { indice = i; ultimoSecondo = null; cambiaFase(f); }
+    const resto = Math.max(1, Math.ceil(prima + f.durata - t));
+    if (resto !== ultimoSecondo) {
+      ultimoSecondo = resto;
+      el('tempo').textContent = mmss(resto);
+      if (resto <= 3) bip(660, 0.09, 0.25);
+    }
+    el('avanzamento').style.width = `${Math.min(100, ((t - prima) / f.durata) * 100)}%`;
+  }
+
+  function pausa() {
+    const btn = $('[data-timer=pausa]', dlg);
+    if (pausaDa) {
+      inizio += performance.now() - pausaDa;
+      pausaDa = null;
+      btn.textContent = 'Pausa';
+      box.classList.remove('in-pausa');
+      tieniAcceso();
+    } else {
+      pausaDa = performance.now();
+      btn.textContent = 'Riprendi';
+      box.classList.add('in-pausa');
+      lasciaSpegnere();
+    }
+  }
+
+  function alClick(e) {
+    const b = e.target.closest('[data-timer]');
+    if (!b) return;
+    if (b.dataset.timer === 'pausa') pausa();
+    else dlg.close();
+  }
+  function allaChiusura() {
+    finito = true;
+    clearInterval(intervallo);
+    lasciaSpegnere();
+    document.removeEventListener('visibilitychange', alRitorno);
+    dlg.removeEventListener('click', alClick);
+    if (pannello) pannello.distruggi();
+    contPannello.innerHTML = '';
+    box.classList.remove('in-pausa');
+  }
+
+  // stato iniziale
+  $('[data-timer=pausa]', dlg).hidden = false;
+  $('[data-timer=pausa]', dlg).textContent = 'Pausa';
+  $('[data-timer=stop]', dlg).textContent = 'Stop';
+  dlg.addEventListener('click', alClick);
+  dlg.addEventListener('close', allaChiusura, { once: true });
+  document.addEventListener('visibilitychange', alRitorno);
+  dlg.showModal();
+  tieniAcceso();
+  inizio = performance.now();
+  tick();
+  intervallo = setInterval(tick, 200);
+}

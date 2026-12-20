@@ -73,6 +73,7 @@
   <nav class="barra-tab" id="barra-tab" aria-label="Sezioni">
     <a href="#/blocchi" data-tab="blocchi"><span class="tab-icona" data-icona="lista"></span><span>Blocchi</span></a>
     <a href="#/nuovo" data-tab="nuovo"><span class="tab-icona tab-nuovo" data-icona="piu"></span><span>Nuovo</span></a>
+    <a href="#/training" data-tab="training"><span class="tab-icona" data-icona="timer"></span><span>Training</span></a>
     <a href="#/profilo" data-tab="profilo"><span class="tab-icona" data-icona="utente"></span><span>Profilo</span></a>
   </nav>
 
@@ -145,6 +146,25 @@
         <button value="annulla" class="btn" formnovalidate>Annulla</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Timer del training (a tutto schermo) -->
+  <dialog id="dlg-timer" class="dlg-timer" aria-labelledby="timer-fase">
+    <div class="timer" data-fase="preparazione">
+      <div class="timer-testa">
+        <p class="timer-fase" id="timer-fase" data-campo="fase">Preparati</p>
+        <p class="timer-round" data-campo="round"></p>
+      </div>
+      <p class="timer-tempo" data-campo="tempo">0:00</p>
+      <div class="timer-barra" aria-hidden="true"><span data-campo="avanzamento"></span></div>
+      <p class="timer-blocco" data-campo="blocco"></p>
+      <div class="timer-pannello"><div id="timer-pannello"></div></div>
+      <p class="visivamente-nascosto" role="status" data-campo="annuncio"></p>
+      <div class="timer-azioni">
+        <button type="button" class="btn grande" data-timer="pausa">Pausa</button>
+        <button type="button" class="btn grande" data-timer="stop">Stop</button>
+      </div>
+    </div>
   </dialog>
 
   <!-- Filtri lista -->

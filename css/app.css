@@ -698,3 +698,64 @@ html:active-view-transition-type(indietro)::view-transition-new(vista) { animati
 }
 @media (max-width: 360px) { .giorno-gradi { display: none; } }
 .info-tecniche { font-size: .72rem; opacity: .8; }
+
+.visivamente-nascosto {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+/* ---------- Training ---------- */
+.training { padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 22px; max-width: 720px; margin: 0 auto; }
+.rapidi { display: flex; flex-wrap: wrap; gap: 8px; }
+.campi-tabata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.campo-num { display: grid; gap: 6px; background: var(--sup); border-radius: 14px; padding: 10px; }
+.campo-num label { font-weight: 700; font-size: .9rem; }
+.campo-num label small { color: var(--tenue); font-weight: 500; }
+.stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 4px; }
+.stepper .btn-icona { background: var(--sup-2); font-size: 1.4rem; font-weight: 700; }
+.stepper input {
+  width: 100%; min-width: 0; min-height: 44px; text-align: center; font: inherit; font-size: 1.35rem; font-weight: 800;
+  font-variant-numeric: tabular-nums; color: var(--testo); background: var(--bg); border: 1px solid var(--bordo); border-radius: 10px;
+  -moz-appearance: textfield; appearance: textfield;
+}
+.stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.durata-tabata { margin: 0; color: var(--tenue); }
+.durata-tabata b { color: var(--testo); }
+.riga-titolo { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.riga-titolo h2 { margin: 0; }
+.riga-titolo .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.riga-titolo .btn svg { width: 18px; height: 18px; }
+.proposti { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.proposti a {
+  display: grid; grid-template-columns: 22px 34px minmax(0, 1fr); gap: 10px; align-items: center;
+  min-height: 48px; padding: 6px 10px; border-radius: 12px; background: var(--sup); color: inherit; text-decoration: none;
+}
+.num-round { color: var(--tenue); font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.testo-tenue.piccolo { font-size: .8rem; }
+
+/* Timer a tutto schermo */
+dialog.dlg-timer {
+  width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0;
+  border: 0; border-radius: 0; background: var(--bg); box-shadow: none;
+}
+.timer {
+  --tinta: var(--sup-2);
+  box-sizing: border-box; height: 100%; display: flex; flex-direction: column; gap: 10px;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(16px, env(safe-area-inset-left, 0px));
+  background: linear-gradient(var(--tinta), var(--bg) 70%);
+}
+.timer[data-fase="lavoro"] { --tinta: rgba(217, 134, 24, .45); }
+.timer[data-fase="riposo"] { --tinta: rgba(56, 189, 248, .28); }
+.timer[data-fase="fine"] { --tinta: rgba(34, 197, 94, .3); }
+.timer-testa { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.timer-fase { margin: 0; font-size: 1.6rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+.timer-round { margin: 0; color: var(--tenue); font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer-tempo { margin: 0; text-align: center; font-size: clamp(5rem, 26vw, 9rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.timer.in-pausa .timer-tempo { opacity: .45; }
+.timer-barra { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.timer-barra span { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--testo); }
+.timer-blocco { margin: 0; min-height: 28px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 1.05rem; }
+.timer-pannello { position: relative; flex: 1 1 auto; min-height: 120px; border-radius: 14px; overflow: hidden; background: #05070a; }
+.timer-pannello > div { position: absolute; inset: 0; }
+.timer-pannello[hidden] { display: none; }
+.timer-azioni { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

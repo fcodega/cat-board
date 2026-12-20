@@ -422,6 +422,30 @@ try {
     await clic('#tab-riepilogo');
   });
 
+  await passo('training: tabata impostabile, blocchi proposti, timer fino alla fine', async () => {
+    await vai('#/training');
+    await attendi(`document.querySelectorAll('.campo-num').length === 4`);
+    assert.equal(await p.valuta(`document.querySelector('#barra-tab a[aria-current=page]').dataset.tab`), 'training');
+    assert.ok(await conta('.proposti li') >= 1, 'blocchi proposti');
+    assert.match(await testo('#durata'), /4:00/, 'di base 20"/10" × 8 + 10" di preparazione');
+    await clic('[data-passo="round:1"]');
+    assert.equal(await p.valuta(`document.querySelector('#tb-round').value`), '9');
+    for (const [k, v] of [['lavoro', '5'], ['riposo', '0'], ['round', '2'], ['preparazione', '0']]) await imposta(`#tb-${k}`, v);
+    assert.match(await testo('#durata'), /0:10/);
+    assert.equal(await p.valuta(`JSON.parse(localStorage.getItem('cb.training')).lavoro`), 5, 'impostazioni ricordate');
+    await clic('[data-azione=inizia]');
+    await attendi(`document.querySelector('#dlg-timer').open && document.querySelector('.timer').dataset.fase === 'lavoro'`, { messaggio: 'timer partito' });
+    assert.match(await testo('.timer-round'), /Round 1 di 2/);
+    assert.ok(await p.valuta(`!document.querySelector('.timer-pannello').hidden && document.querySelectorAll('#timer-pannello .g-anelli circle').length > 0`), 'prese del blocco nel timer');
+    await scatta('10c-timer');
+    await attendi(`document.querySelector('.timer').dataset.fase === 'fine'`, { timeout: 15000, messaggio: 'training finito' });
+    await attendi(`!!document.querySelector('.festa')`, { timeout: 1500 });
+    await clic('[data-timer=stop]');
+    await attendi(`!document.querySelector('#dlg-timer').open`);
+    // rimette le impostazioni di base per non influenzare altro
+    await p.valuta(`localStorage.removeItem('cb.training'); true`);
+  });
+
   await passo('permessi lato interfaccia per un utente normale', async () => {
     await p.valuta(`['cb.sessione', 'cb.server', 'cb.coda'].forEach((k) => localStorage.removeItem(k)); true`);
     await riapri('#/login');
@@ -506,6 +530,9 @@ try {
   await passo('service worker: l\'app si apre offline dalla cache', async () => {
     await p.vai(`${BASE}/?mock#/login`);
     await attendi(`navigator.serviceWorker.controller !== null`, { timeout: 10000, messaggio: 'service worker attivo' });
+    // la pagina può ricaricarsi da sola se il service worker trova file nuovi: si aspetta il modulo pronto
+    await pausa(1500);
+    await attendi(`!!window.__catAvviata && !!document.querySelector('#login-nome')`, { timeout: 10000, messaggio: 'pagina di accesso pronta' });
     await imposta('#login-nome', 'Giulia');
     await imposta('#login-pin', '2222');
     await clic('#login-invia');

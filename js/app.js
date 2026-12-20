@@ -10,6 +10,7 @@ import * as vBlocco from './viste/blocco.js';
 import * as vEditor from './viste/editor.js';
 import * as vMappa from './viste/mappa.js';
 import * as vProfilo from './viste/profilo.js';
+import * as vTraining from './viste/training.js';
 
 const ROTTE = [
   { re: /^#\/login$/, vista: vLogin, pubblica: true },
@@ -17,6 +18,7 @@ const ROTTE = [
   { re: /^#\/blocco\/([\w-]+)$/, vista: vBlocco, tab: 'blocchi' },
   { re: /^#\/nuovo$/, vista: vEditor, tab: 'nuovo' },
   { re: /^#\/modifica\/([\w-]+)$/, vista: vEditor, tab: 'blocchi' },
+  { re: /^#\/training$/, vista: vTraining, tab: 'training' },
   { re: /^#\/profilo$/, vista: vProfilo, tab: 'profilo' },
   { re: /^#\/mappa$/, vista: vMappa, tab: 'profilo' },
 ];
