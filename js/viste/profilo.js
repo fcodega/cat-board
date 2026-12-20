@@ -175,6 +175,10 @@ export function monta(main) {
             <p class="testo-tenue">L'app si comporta in modo strano o non si aggiorna?
               <button type="button" class="link-testo" data-azione="ricarica-app">Ricaricala da zero</button>
               (resti collegato e non perdi nulla).</p>
+            <p class="testo-tenue info-tecniche">Info tecniche: schermo ${screen.width}×${screen.height} ·
+              pagina ${document.documentElement.clientWidth}×${document.documentElement.clientHeight} ·
+              app ${Math.round(document.body.getBoundingClientRect().height)} ·
+              ${navigator.standalone === true ? 'aperta dalla Home' : 'nel browser'} · server ${esc(dati.getStato().versione || '?')}</p>
           </section>
           ${MOCK ? `<section class="sezione" aria-labelledby="t-demo">
             <h2 id="t-demo">Strumenti demo</h2>

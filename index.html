@@ -24,6 +24,24 @@
   <link rel="modulepreload" href="js/viste/lista.js">
   <link rel="modulepreload" href="js/viste/blocco.js">
   <script>
+    // iPhone, app aperta dalla Home: la pagina crede di essere alta quanto lo schermo meno la zona
+    // dell'orologio. Se manca proprio quella fascia, si usa l'altezza vera dello schermo; se un giorno
+    // iOS lo corregge, la differenza è zero e non cambia nulla. Solo iOS (navigator.standalone).
+    (function () {
+      if (navigator.standalone !== true) return;
+      function misura() {
+        var lati = [screen.width, screen.height];
+        var verticale = window.matchMedia('(orientation: portrait)').matches;
+        var vera = verticale ? Math.max(lati[0], lati[1]) : Math.min(lati[0], lati[1]);
+        var diff = vera - document.documentElement.clientHeight;
+        document.documentElement.style.setProperty('--altezza-app', diff > 0 && diff < 120 ? vera + 'px' : 'auto');
+      }
+      misura();
+      window.addEventListener('resize', misura);
+      window.addEventListener('orientationchange', function () { setTimeout(misura, 300); });
+    })();
+  </script>
+  <script>
     // Rete di sicurezza: se l'app non parte (per esempio file in cache non coerenti dopo un
     // aggiornamento) svuota la cache e ricarica, una volta; se non basta mostra "Riprova".
     // Login, dati e modifiche in attesa restano: stanno in localStorage, non nella cache.

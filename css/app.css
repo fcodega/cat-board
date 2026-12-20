@@ -26,10 +26,12 @@
 html { height: 100%; -webkit-text-size-adjust: 100%; background: var(--barra); }
 body {
   margin: 0;
-  /* Agganciato ai bordi dello schermo invece di height: 100dvh: su iPhone, con l'app aperta dalla
-     Home, le unità vh/dvh escludono la zona dell'orologio e in fondo restava una fascia vuota. */
+  /* Su iPhone, con l'app aperta dalla Home, sia 100dvh sia il riquadro della pagina escludono la zona
+     dell'orologio (47 punti) e in fondo restava una fascia vuota: lo script in index.html misura
+     l'altezza vera dello schermo e la mette in --altezza-app. Altrove vale inset: 0. */
   position: fixed;
   inset: 0;
+  height: var(--altezza-app, auto);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr); /* niente si allarga oltre lo schermo: i titoli lunghi finiscono con "…" */
@@ -696,3 +698,4 @@ html:active-view-transition-type(indietro)::view-transition-new(vista) { animati
   min-height: 44px; padding: 6px 10px; border-radius: 10px; background: var(--bg); color: inherit; text-decoration: none;
 }
 @media (max-width: 360px) { .giorno-gradi { display: none; } }
+.info-tecniche { font-size: .72rem; opacity: .8; }
