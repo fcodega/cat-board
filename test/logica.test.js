@@ -2,7 +2,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GRADI, prossimoTipo, contaTipi, erroriPrese, erroriBlocco, applicaOp, deriva, filtraBlocchi, versioneAlmeno,
-  gradoMedioProposto, statisticheUtente, statoVuoto, nuovoId, oggiISO, FILTRI_DEFAULT, puoModificare,
+  gradoMedioProposto, statisticheUtente, progressoPerGrado, statoVuoto, nuovoId, oggiISO, FILTRI_DEFAULT, puoModificare,
 } from '../js/logica.js';
 
 const ME = { id: 'u_marco', nome: 'Marco', admin: false };
@@ -213,6 +213,22 @@ describe('dati derivati', () => {
     assert.equal(crea({ id: 'bn2', nome: '', grado: '6A', prese: [] }).in_apertura, true, 'senza nome anche');
     assert.equal(crea({ id: 'bn3', nome: 'X', grado: '6A', prese: [], in_apertura: true }).in_apertura, true);
     assert.equal(crea({ id: 'bn4', nome: 'X', grado: '6A', prese: [] }).in_apertura, false);
+  });
+
+  test('progresso per grado: fatti sui disponibili, senza progetti in apertura', () => {
+    const s = statoDemo();
+    s.blocchi.push(
+      { id: 'b7', nome: 'Altro 6B', grado: '6B', tracciatore_id: 'u_marco', prese: [], note: '', benchmark: false, creato_il: '2026-06-01T10:00:00Z' },
+      { id: 'b8', nome: '', grado: '', tracciatore_id: 'u_marco', prese: [], note: '', benchmark: false, in_apertura: true, creato_il: '2026-06-02T10:00:00Z' },
+      { id: 'b9', nome: 'Aperto', grado: '6B', tracciatore_id: 'u_marco', prese: [], note: '', benchmark: false, in_apertura: true, creato_il: '2026-06-03T10:00:00Z' },
+    );
+    const der = deriva(s, ADMIN);
+    assert.deepEqual(progressoPerGrado(der, 'u_admin'), [
+      { grado: '5+', fatti: 0, disponibili: 1 },
+      { grado: '6B', fatti: 1, disponibili: 2 },
+      { grado: '7A', fatti: 1, disponibili: 1 },
+    ]);
+    assert.deepEqual(progressoPerGrado(der, 'u_admin', { soloBenchmark: true }), [{ grado: '7A', fatti: 1, disponibili: 1 }]);
   });
 
   test('statistiche utente', () => {

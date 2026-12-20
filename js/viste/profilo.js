@@ -1,19 +1,30 @@
 import * as dati from '../dati.js';
 import { MOCK, strumentiMock } from '../api.js';
-import { statisticheUtente } from '../logica.js';
+import { statisticheUtente, progressoPerGrado } from '../logica.js';
 import {
   esc, formattaData, formattaOra, impostaHeader, conferma, toast, testoGrado, nomeBlocco,
 } from '../ui.js';
 import { voceBlocco } from './lista.js';
 
-function barre(righe, campo, extra = () => '') {
-  const max = Math.max(1, ...righe.map((r) => r[campo]));
-  return `<ul class="barre">${righe.map((r) => `
-    <li>
-      <span class="etichetta">${esc(r.grado)}</span>
-      <span class="traccia" aria-hidden="true"><span class="riempi" style="width:${(r[campo] / max) * 100}%"></span></span>
-      <span class="num">${r[campo]}${extra(r)}</span>
-    </li>`).join('')}</ul>`;
+/**
+ * Colonne verticali, una per grado, sulla stessa scala: la traccia chiara è alta quanto i blocchi
+ * disponibili di quel grado, la parte piena quanti ne hai fatti. Sopra "fatti/disponibili".
+ */
+function colonne(righe, descrizione) {
+  const max = Math.max(1, ...righe.map((r) => r.disponibili));
+  return `<ol class="colonne" aria-label="${esc(descrizione)}">${righe.map((r) => {
+    const tutti = r.fatti === r.disponibili;
+    const testo = `${r.grado}: ${r.fatti} su ${r.disponibili}${tutti ? ', tutti fatti' : ''}`;
+    return `<li class="${tutti ? 'completo' : ''}" aria-label="${esc(testo)}" title="${esc(testo)}">
+      <span class="col-area" aria-hidden="true">
+        <span class="col-traccia" style="height:${(r.disponibili / max) * 100}%">
+          <span class="col-num">${r.fatti}/${r.disponibili}${tutti ? ' ✓' : ''}</span>
+          <span class="col-riempi" style="height:${(r.fatti / r.disponibili) * 100}%"></span>
+        </span>
+      </span>
+      <span class="col-grado" aria-hidden="true">${esc(r.grado)}</span>
+    </li>`;
+  }).join('')}</ol>`;
 }
 
 export function monta(main) {
@@ -25,6 +36,8 @@ export function monta(main) {
     if (!me) return;
     const der = dati.getDerivato();
     const st = statisticheUtente(der, me.id);
+    const perGrado = progressoPerGrado(der, me.id);
+    const benchPerGrado = progressoPerGrado(der, me.id, { soloBenchmark: true });
     const obiettivi = der.blocchi.filter((b) => b.progetto);
     const mieiInApertura = der.blocchi.filter((b) => b.in_apertura && b.tracciatore_id === me.id);
     const sync = dati.getSync();
@@ -43,18 +56,17 @@ export function monta(main) {
         </div>
 
         <section class="sezione" aria-labelledby="t-grado">
-          <h2 id="t-grado">Salite per grado</h2>
-          ${st.perGrado.length
-            ? barre(st.perGrado, 'n', (r) => (r.flash ? ` <small>(${r.flash}⚡)</small>` : ''))
-            : '<p class="testo-tenue">Ancora nessuna salita registrata.</p>'}
+          <h2 id="t-grado">Blocchi fatti per grado</h2>
+          ${perGrado.length
+            ? `<p class="testo-tenue sottotitolo">fatti / disponibili · la parte piena è quanti ne hai fatti</p>
+               ${colonne(perGrado, 'Blocchi fatti per grado, sui disponibili')}`
+            : '<p class="testo-tenue">Ancora nessun blocco.</p>'}
         </section>
 
-        <section class="sezione" aria-labelledby="t-bench">
-          <h2 id="t-bench">★ Benchmark saliti per grado</h2>
-          ${st.benchmarkPerGrado.length
-            ? barre(st.benchmarkPerGrado, 'benchmark')
-            : '<p class="testo-tenue">Nessun benchmark salito per ora.</p>'}
-        </section>
+        ${benchPerGrado.length ? `<section class="sezione" aria-labelledby="t-bench">
+          <h2 id="t-bench">★ Benchmark fatti per grado</h2>
+          ${colonne(benchPerGrado, 'Benchmark fatti per grado, sui disponibili')}
+        </section>` : ''}
 
         <section class="sezione" aria-labelledby="t-obiettivi">
           <h2 id="t-obiettivi">Obiettivi (${obiettivi.length})</h2>

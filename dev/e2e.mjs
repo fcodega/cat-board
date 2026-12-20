@@ -54,7 +54,7 @@ const righe = (db, nome) => db.fogli.find((f) => f.nome === nome).celle.slice(1)
 
 async function passo(nome, fn) {
   passi++;
-  const etichetta = `${String(passi).padStart(2, '0')}-${nome}`;
+  const etichetta = `${String(passi).padStart(2, '0')}-${nome}`.replace(/[^w.-]+/g, '_');
   try {
     await fn();
     console.log(`✔ ${nome}`);
@@ -403,7 +403,8 @@ try {
   await passo('profilo con statistiche', async () => {
     await attendi(`document.querySelector('.profilo')`);
     assert.match(await testo('.tessere'), /blocchi saliti/);
-    assert.ok(await conta('.barre li') >= 3);
+    assert.ok(await conta('.colonne li') >= 3);
+    assert.match(await p.valuta(`document.querySelector('.colonne li').getAttribute('aria-label')`), /^\S+: \d+ su \d+/);
     await scatta('10-profilo');
   });
 

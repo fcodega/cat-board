@@ -564,12 +564,32 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
 .tessera span { color: var(--tenue); font-size: .8rem; font-weight: 600; }
 .sezione { display: grid; gap: 10px; }
 .sezione h2 { margin: 0; font-size: 1.05rem; }
-.barre { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.barre li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: .88rem; }
-.barre .etichetta { font-weight: 750; }
-.barre .traccia { height: 14px; border-radius: 7px; background: var(--sup-2); overflow: hidden; }
-.barre .riempi { display: block; height: 100%; border-radius: 7px; background: var(--accento); min-width: 6px; }
-.barre .num { color: var(--tenue); font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; }
+/* Profilo: colonne "fatti / disponibili" per grado. Una serie sola: un colore, nessuna legenda.
+   Il pieno è un arancione validato sul fondo scuro (#d98618: dentro la banda di luminosità,
+   contrasto >= 3:1); la traccia è lo stesso colore trasparente, come la parte vuota di un misuratore. */
+.sottotitolo { font-size: .8rem; margin-top: -6px; }
+.colonne {
+  --pieno: #d98618;
+  --traccia: rgba(217, 134, 24, .22);
+  list-style: none; margin: 0; padding: 0; display: flex; overflow-x: auto;
+}
+.colonne li { flex: 1 0 40px; display: grid; justify-items: center; }
+.col-area {
+  box-sizing: border-box; width: 100%; height: 132px; padding-top: 22px;
+  display: flex; align-items: flex-end; justify-content: center;
+  border-bottom: 1px solid var(--bordo); /* linea di base, continua da una colonna all'altra */
+}
+.col-traccia {
+  position: relative; display: flex; align-items: flex-end;
+  width: 22px; min-height: 4px; border-radius: 4px 4px 0 0; background: var(--traccia);
+}
+.col-riempi { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--pieno); }
+.col-num {
+  position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%);
+  font-size: .72rem; color: var(--tenue); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.completo .col-num { color: var(--testo); font-weight: 700; }
+.col-grado { margin-top: 6px; font-size: .8rem; font-weight: 750; }
 .storico { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .storico a {
   display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: center;

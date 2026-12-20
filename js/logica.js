@@ -315,3 +315,20 @@ export function statisticheUtente(der, utenteId) {
     tracciati: der.blocchi.filter((b) => b.tracciatore_id === utenteId).length,
   };
 }
+
+/**
+ * Per ogni grado con blocchi disponibili: quanti ne ha fatti l'utente su quanti ce ne sono
+ * (es. 6A: 10/15). I progetti in apertura non contano: non sono ancora blocchi finiti.
+ * Con `soloBenchmark` conta solo i benchmark. Gradi in ordine crescente, senza buchi vuoti.
+ */
+export function progressoPerGrado(der, utenteId, { soloBenchmark = false } = {}) {
+  const perGrado = new Map();
+  for (const b of der.blocchi) {
+    if (b.in_apertura || b.idxGrado < 0 || (soloBenchmark && !b.benchmark)) continue;
+    const r = perGrado.get(b.idxGrado) || { grado: GRADI[b.idxGrado], fatti: 0, disponibili: 0 };
+    r.disponibili++;
+    if (b.salite.some((s) => s.utente_id === utenteId)) r.fatti++;
+    perGrado.set(b.idxGrado, r);
+  }
+  return [...perGrado.keys()].sort((a, b) => a - b).map((i) => perGrado.get(i));
+}
