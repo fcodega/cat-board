@@ -26,16 +26,15 @@
 html { height: 100%; -webkit-text-size-adjust: 100%; background: var(--barra); }
 body {
   margin: 0;
-  /* Su iPhone, con l'app aperta dalla Home, sia 100dvh sia il riquadro della pagina escludono la zona
-     dell'orologio (47 punti) e in fondo restava una fascia vuota: lo script in index.html misura
-     l'altezza vera dello schermo e la mette in --altezza-app. Altrove vale inset: 0. */
   position: fixed;
   inset: 0;
-  height: var(--altezza-app, auto);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr); /* niente si allarga oltre lo schermo: i titoli lunghi finiscono con "…" */
-  background: var(--bg);
+  /* Su iPhone, con l'app aperta dalla Home, sotto la pagina resta una fascia che iOS colora con lo
+     sfondo del body: col colore della barra la fascia sembra la continuazione della barra in basso.
+     Lo sfondo scuro dei contenuti lo dà #vista. */
+  background: var(--barra);
   color: var(--testo);
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   overflow: hidden;
@@ -623,7 +622,7 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
 .btn-icona:disabled { opacity: .3; cursor: default; }
 
 /* La vista scorre nella direzione del gesto (View Transitions con tipi "avanti" / "indietro") */
-#vista { view-transition-name: vista; }
+#vista { view-transition-name: vista; background: var(--bg); }
 @keyframes vt-esce-a-sinistra { to { transform: translateX(-100%); } }
 @keyframes vt-entra-da-destra { from { transform: translateX(100%); } }
 @keyframes vt-esce-a-destra { to { transform: translateX(100%); } }
