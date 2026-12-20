@@ -455,6 +455,21 @@ try {
     await p.valuta(`localStorage.removeItem('cb.sessione'); true`);
     await p.vai('about:blank');
   });
+
+  await passo('service worker: se cambia un file dell\'app si aggiornano tutti insieme', async () => {
+    // Caso più comune: cambia solo un file JS (non sw.js né config.js)
+    await p.vai(`${BASE}/?mock#/login`);
+    await attendi(`navigator.serviceWorker.controller !== null`, { timeout: 10000 });
+    await p.valuta(`sessionStorage.removeItem('cb.ricarica'); true`);
+    const ui = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
+    sovrascritture.set('/js/ui.js', `${ui}\n// marcatore-e2e\n`);
+    await p.ricarica();
+    await attendi(`caches.open('catboard-v2').then((c) => c.match('js/ui.js')).then((r) => r.text()).then((t) => t.includes('marcatore-e2e'))`,
+      { timeout: 10000, messaggio: 'il file nuovo è in cache' });
+    await attendi(`!!window.__catAvviata`, { messaggio: 'l\'app è partita' });
+    // (l'override resta: così il passo dopo non vede altri cambi)
+    await p.vai('about:blank');
+  });
   await passo('service worker: l\'app si apre offline dalla cache', async () => {
     await p.vai(`${BASE}/?mock#/login`);
     await attendi(`navigator.serviceWorker.controller !== null`, { timeout: 10000, messaggio: 'service worker attivo' });

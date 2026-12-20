@@ -154,3 +154,6 @@ if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('n
 dati.avvia();
 naviga();
 aggiornaIndicatore();
+
+// Avvio riuscito: la rete di sicurezza in index.html non deve intervenire
+window.__catAvviata = true;

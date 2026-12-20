@@ -286,6 +286,7 @@ vedi la [pagina ufficiale delle quote](https://developers.google.com/apps-script
 | Ho modificato `Code.gs` ma non cambia nulla | Serve una **Nuova versione** del deployment (riquadro ⚠️ al punto 3). |
 | Il sito non si aggiorna dopo aver caricato file nuovi | Aspetta 1-2 minuti (GitHub Pages), poi chiudi del tutto l'app e riaprila: si aggiorna da sola (o compare "Nuova versione disponibile" → **Aggiorna**). |
 | Vedo la foto vecchia con le prese nuove (o al contrario) | È l'app che sta ancora usando i file vecchi: chiudila del tutto e riaprila. |
+| Resta la scritta "Caricamento…" e l'app non parte | Di solito si ripara da sola entro 10 secondi (svuota i file salvati e si ricarica). Se no: chiudila del tutto e riaprila. Se l'app parte ma si comporta in modo strano: **Profilo → Ricaricala da zero** (resti collegato, non perdi nulla). |
 | "Offline · N in attesa" che non sparisce | Controlla la rete e tocca l'indicatore. Se compare un errore del server, guarda **Esecuzioni** nell'editor Apps Script. |
 | Non vedo il menu 🐱 Cat Climbing nello Sheet | Ricarica la pagina dello Sheet e aspetta qualche secondo. |
 | Ho perso il PIN da admin | Menu **🐱 Cat Climbing → Cambia PIN di un utente…** |

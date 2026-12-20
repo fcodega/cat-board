@@ -609,3 +609,8 @@ html:active-view-transition-type(indietro)::view-transition-new(vista) { animati
 .festa-gatto, .festa-coriandolo { position: absolute; left: 50%; top: 42%; line-height: 1; opacity: 0; }
 .festa-gatto { font-size: 7.5rem; filter: drop-shadow(0 10px 24px rgba(0, 0, 0, .45)); }
 .festa-coriandolo { font-size: 1.9rem; }
+
+.link-testo {
+  padding: 0; border: 0; background: none; font: inherit; color: var(--accento);
+  text-decoration: underline; cursor: pointer;
+}

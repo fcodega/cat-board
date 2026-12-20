@@ -23,6 +23,37 @@
   <link rel="modulepreload" href="js/pannello.js">
   <link rel="modulepreload" href="js/viste/lista.js">
   <link rel="modulepreload" href="js/viste/blocco.js">
+  <script>
+    // Rete di sicurezza: se l'app non parte (per esempio file in cache non coerenti dopo un
+    // aggiornamento) svuota la cache e ricarica, una volta; se non basta mostra "Riprova".
+    // Login, dati e modifiche in attesa restano: stanno in localStorage, non nella cache.
+    (function () {
+      var K = 'cb.riparata';
+      function avviata() { return window.__catAvviata === true; }
+      function mostra() {
+        var m = document.getElementById('vista');
+        if (m && !avviata()) {
+          m.innerHTML = '<div class="messaggio"><p>L’app non è riuscita a partire. Controlla la connessione e riprova.</p>'
+            + '<button type="button" class="btn primario" onclick="location.reload()">Riprova</button></div>';
+        }
+      }
+      function ripara() {
+        if (avviata()) return;
+        var prima = 0;
+        try { prima = Number(sessionStorage.getItem(K) || 0); } catch (e) { /* niente */ }
+        if (Date.now() - prima < 60000) { mostra(); return; }
+        try { sessionStorage.setItem(K, String(Date.now())); } catch (e) { /* niente */ }
+        var svuota = window.caches
+          ? caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); })
+          : Promise.resolve();
+        svuota.catch(function () {}).then(function () { location.reload(); });
+      }
+      window.addEventListener('error', function (e) {
+        if (!avviata() && e.filename && e.filename.indexOf(location.origin) === 0) setTimeout(ripara, 300);
+      });
+      setTimeout(ripara, 10000);
+    })();
+  </script>
   <script src="config.js"></script>
   <script type="module" src="js/app.js"></script>
 </head>

@@ -97,6 +97,9 @@ export function monta(main) {
             <button type="button" class="btn" data-azione="aggiorna">Aggiorna ora</button>
             <button type="button" class="btn pericolo" data-azione="esci">Esci</button>
           </div>
+          <p class="testo-tenue">L'app si comporta in modo strano o non si aggiorna?
+            <button type="button" class="link-testo" data-azione="ricarica-app">Ricaricala da zero</button>
+            (resti collegato e non perdi nulla).</p>
         </section>
 
         ${MOCK ? `
@@ -119,6 +122,16 @@ export function monta(main) {
         await dati.sincronizza();
         render();
         break;
+      case 'ricarica-app': {
+        // Toglie i file dell'app salvati sul telefono e li riscarica; login e dati restano (localStorage)
+        try {
+          if (window.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+          const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+          if (reg) await reg.unregister();
+        } catch (err) { /* si ricarica comunque */ }
+        location.reload();
+        break;
+      }
       case 'esci': {
         const n = dati.getSync().inAttesa;
         if (n && !(await conferma({
