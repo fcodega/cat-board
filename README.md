@@ -117,8 +117,10 @@ GitHub Pages è gratuito: serve un account GitHub (gratis) e un repository **pub
    (il link esatto compare in cima alla pagina Settings → Pages).
 
 Per aggiornare un file (per esempio `config.js`): aprilo su GitHub, clicca la matita ✏️, modifica e
-**Commit changes**; oppure ricaricalo con **Add file → Upload files**. Chi ha l'app aperta vedrà
-il messaggio *"È disponibile una nuova versione"* con il pulsante **Aggiorna**.
+**Commit changes**; oppure ricaricalo con **Add file → Upload files**. Dopo 1-2 minuti l'app si aggiorna
+da sola appena la si apre o torna in primo piano (si ricarica in un attimo). Se in quel momento stai
+scrivendo o modificando qualcosa, invece compare *"È disponibile una nuova versione"* con il pulsante **Aggiorna**.
+Se cambi la foto del pannello, dai al file un **nome nuovo** (per esempio `pannello-v3.webp`).
 
 ### Strada da terminale (se hai git e GitHub CLI)
 
@@ -269,7 +271,8 @@ vedi la [pagina ufficiale delle quote](https://developers.google.com/apps-script
 | *"Questa app è bloccata"* quando autorizzi lo script | Controlla tre cose: 1) stai usando l'account **proprietario dello Sheet**; 2) è un account personale (gli account di lavoro o scuola spesso bloccano gli script); 3) in cima a `Code.gs` c'è `/** @OnlyCurrentDoc */` (versione aggiornata del file). |
 | "Manca la scheda …: esegui setup()" | Esegui `setup` dall'editor Apps Script (punto 1.5). |
 | Ho modificato `Code.gs` ma non cambia nulla | Serve una **Nuova versione** del deployment (riquadro ⚠️ al punto 3). |
-| Il sito non si aggiorna dopo aver caricato file nuovi | Aspetta 1-2 minuti (GitHub Pages), poi chiudi e riapri l'app: compare "Nuova versione disponibile" → **Aggiorna**. |
+| Il sito non si aggiorna dopo aver caricato file nuovi | Aspetta 1-2 minuti (GitHub Pages), poi chiudi del tutto l'app e riaprila: si aggiorna da sola (o compare "Nuova versione disponibile" → **Aggiorna**). |
+| Vedo la foto vecchia con le prese nuove (o al contrario) | È l'app che sta ancora usando i file vecchi: chiudila del tutto e riaprila. |
 | "Offline · N in attesa" che non sparisce | Controlla la rete e tocca l'indicatore. Se compare un errore del server, guarda **Esecuzioni** nell'editor Apps Script. |
 | Non vedo il menu 🐱 Cat Climbing nello Sheet | Ricarica la pagina dello Sheet e aspetta qualche secondo. |
 | Ho perso il PIN da admin | Menu **🐱 Cat Climbing → Cambia PIN di un utente…** |

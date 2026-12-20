@@ -100,15 +100,54 @@ window.addEventListener('hashchange', () => {
 
 if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('nosw')) {
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker non registrato', e));
+  // L'app parte subito dalla cache e intanto scarica i file nuovi. Se nei primi secondi (dopo l'apertura
+  // o il ritorno in primo piano) si scopre una versione nuova, si ricarica da sola: così non si vede, per
+  // esempio, la foto vecchia con le prese nuove. Se l'utente sta già scrivendo o modificando, chiede.
+  let inizio = Date.now();
   let avvisato = false;
-  navigator.serviceWorker.addEventListener('message', (e) => {
-    if (e.data && e.data.tipo === 'aggiornamento' && !avvisato) {
-      avvisato = true;
-      toast('È disponibile una nuova versione di Cat Climbing.', {
-        durata: 0,
-        azione: { testo: 'Aggiorna', fn: () => location.reload() },
-      });
+  const occupato = () => !!document.querySelector('dialog[open]')
+    || /^#\/(nuovo|modifica|mappa)/.test(location.hash)
+    || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+  const ricaricataDaPoco = () => {
+    try { return Date.now() - Number(sessionStorage.getItem('cb.ricarica') || 0) < 30000; } catch (e) { return false; }
+  };
+  function aggiornamentoDisponibile() {
+    if (avvisato) return;
+    avvisato = true;
+    if (Date.now() - inizio < 10000 && !occupato() && !ricaricataDaPoco()) {
+      try { sessionStorage.setItem('cb.ricarica', String(Date.now())); } catch (err) { /* niente */ }
+      location.reload();
+      return;
     }
+    toast('È disponibile una nuova versione di Cat Climbing.', {
+      durata: 0,
+      azione: { testo: 'Aggiorna', fn: () => location.reload() },
+    });
+  }
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data && e.data.tipo === 'aggiornamento') aggiornamentoDisponibile();
+  });
+  // Il service worker annota l'ora dell'ultimo file cambiato: se è dopo l'apertura della pagina,
+  // questa pagina sta usando file vecchi.
+  const apertaAlle = performance.timeOrigin;
+  async function chiediUltimoCambio() {
+    if (!navigator.serviceWorker.controller) return;
+    try {
+      const r = await fetch('__ultimo-cambio', { cache: 'no-store' });
+      if (Number(await r.text()) > apertaAlle) aggiornamentoDisponibile();
+    } catch (e) { /* niente */ }
+  }
+  setTimeout(chiediUltimoCambio, 2500);
+  setTimeout(chiediUltimoCambio, 6000);
+  let nascostaDa = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { nascostaDa = Date.now(); return; }
+    if (!nascostaDa || Date.now() - nascostaDa < 30000) return;
+    inizio = Date.now();
+    navigator.serviceWorker.ready
+      .then((r) => r.active && r.active.postMessage({ tipo: 'controlla' }))
+      .catch(() => {});
+    setTimeout(chiediUltimoCambio, 3000);
   });
 }
 

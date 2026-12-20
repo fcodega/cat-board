@@ -15,7 +15,9 @@ mkdirSync(CARTELLA, { recursive: true });
 const PRESE = JSON.parse(readFileSync(new URL('./prese-segnaposto.json', import.meta.url), 'utf8'));
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const server = await avviaServer(0);
+const sovrascritture = new Map();
+const CONFIG_ORIGINALE = readFileSync(new URL('../config.js', import.meta.url), 'utf8');
+const server = await avviaServer(0, sovrascritture);
 const BASE = `http://127.0.0.1:${server.address().port}`;
 const browser = await avviaBrowser();
 let p;
@@ -332,6 +334,31 @@ try {
 
   // --- Service worker: dopo la prima visita l'app si apre anche offline ---
   await nuovaPaginaTelefono();
+  await passo('service worker: una versione nuova si applica da sola all\'apertura', async () => {
+    await p.vai(`${BASE}/?mock#/login`);
+    await attendi(`navigator.serviceWorker.controller !== null`, { timeout: 10000, messaggio: 'service worker attivo' });
+    await imposta('#login-nome', 'Giulia');
+    await imposta('#login-pin', '2222');
+    await clic('#login-invia');
+    await attendi(`document.querySelectorAll('.lista-blocchi .voce').length === 6`);
+    await pausa(300);
+    // Sul server arriva una versione nuova di config.js: la prima apertura usa ancora la cache,
+    // poi l'app se ne accorge e si ricarica da sola.
+    sovrascritture.set('/config.js', `${CONFIG_ORIGINALE}\nself.CATBOARD_CONFIG.VERSIONE_TEST = 2;\n`);
+    await p.ricarica();
+    await attendi(`self.CATBOARD_CONFIG.VERSIONE_TEST === 2`, { timeout: 12000, messaggio: 'ricaricata con la versione nuova' });
+    assert.ok(await p.valuta(`!!sessionStorage.getItem('cb.ricarica')`), 'ricarica automatica');
+    await attendi(`document.querySelectorAll('.lista-blocchi .voce').length === 6`);
+    // Ritorno in primo piano: la pagina chiede un controllo. Appena ricaricata non si ricarica
+    // di nuovo, mostra il pulsante Aggiorna.
+    sovrascritture.set('/config.js', `${CONFIG_ORIGINALE}\nself.CATBOARD_CONFIG.VERSIONE_TEST = 3;\n`);
+    await p.valuta(`navigator.serviceWorker.controller.postMessage({ tipo: 'controlla' }); true`);
+    await attendi(`[...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('nuova versione'))`, { timeout: 8000, messaggio: 'avviso di nuova versione' });
+    assert.equal(await p.valuta(`self.CATBOARD_CONFIG.VERSIONE_TEST`), 2, 'niente seconda ricarica automatica');
+    // Pulizia per il passo successivo: si esce (config.js resta alla versione 3, già in cache)
+    await p.valuta(`localStorage.removeItem('cb.sessione'); true`);
+    await p.vai('about:blank');
+  });
   await passo('service worker: l\'app si apre offline dalla cache', async () => {
     await p.vai(`${BASE}/?mock#/login`);
     await attendi(`navigator.serviceWorker.controller !== null`, { timeout: 10000, messaggio: 'service worker attivo' });
