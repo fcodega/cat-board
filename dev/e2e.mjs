@@ -258,6 +258,7 @@ try {
     await clic('[data-azione=salita]');
     await attendi(`document.querySelector('#dlg-salita').open`);
     assert.equal(await p.valuta(`document.querySelector('#dlg-salita [name=data]').value.length`), 10);
+    assert.equal(await p.valuta(`document.querySelector('#dlg-salita [name=grado_proposto]').value`), '6B', 'grado proposto = quello del blocco');
     await p.valuta(`document.querySelector('#dlg-salita [name=flash]').checked = true`);
     await imposta('#dlg-salita [name=grado_proposto]', '6B+');
     await clic('#dlg-salita button[value=ok]');
@@ -403,9 +404,22 @@ try {
   await passo('profilo con statistiche', async () => {
     await attendi(`document.querySelector('.profilo')`);
     assert.match(await testo('.tessere'), /blocchi saliti/);
+    assert.equal(await conta('[role=tab]'), 4);
+    assert.equal(await p.valuta(`document.querySelector('[role=tab][aria-selected=true]').textContent.trim()`), 'Riepilogo');
     assert.ok(await conta('.colonne li') >= 3);
     assert.match(await p.valuta(`document.querySelector('.colonne li').getAttribute('aria-label')`), /^\S+: \d+ su \d+/);
     await scatta('10-profilo');
+    // Diario: le giornate con i blocchi fatti
+    await clic('#tab-diario');
+    await attendi(`!document.querySelector('#pan-diario').hidden && document.querySelector('#pan-riepilogo').hidden`);
+    assert.ok(await conta('#pan-diario details.giorno') >= 1);
+    assert.ok(await p.valuta(`document.querySelector('#pan-diario details.giorno').open`), 'la giornata più recente è aperta');
+    assert.ok(await conta('#pan-diario details.giorno[open] li a[href^="#/blocco/"]') >= 1);
+    await scatta('10b-diario');
+    // tastiera: freccia a destra passa alla scheda dopo
+    await p.valuta(`document.querySelector('#tab-diario').focus(); document.querySelector('#tab-diario').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); true`);
+    assert.equal(await p.valuta(`document.activeElement.id`), 'tab-obiettivi');
+    await clic('#tab-riepilogo');
   });
 
   await passo('permessi lato interfaccia per un utente normale', async () => {

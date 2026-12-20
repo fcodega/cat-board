@@ -204,7 +204,8 @@ export function monta(main, [idIniziale]) {
     dlg.querySelector('[data-campo=nota-benchmark]').hidden = !b.benchmark;
     const oggi = oggiISO();
     const { azione, valori } = await apriModulo(dlg, {
-      valori: { data: oggi, flash: false, grado_proposto: '', nota: '' },
+      // Il grado proposto parte da quello del blocco: chi è d'accordo non deve toccare niente
+      valori: { data: oggi, flash: false, grado_proposto: b.grado || '', nota: '' },
       prepara: (form) => { form.elements.data.max = oggi; },
       valida: (v) => {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(v.data)) return ['Inserisci la data.'];

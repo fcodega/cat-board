@@ -198,8 +198,13 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   (solo per chi l'ha tracciato e per l'admin). L'admin vede accanto al nome il pulsante **☆ Benchmark**:
   un tocco lo rende benchmark (diventa ★, giallo), un altro tocco lo toglie.
 - **Benchmark**: blocchi "ufficiali" scelti dall'admin. Hanno grado fisso e solo l'admin può modificarli o cancellarli.
-- **Profilo**: blocchi saliti, flash, grado massimo, salite per grado, benchmark saliti per grado,
-  obiettivi, i tuoi progetti in apertura, storico delle salite, pulsante **Esci**.
+- **Profilo**, in quattro schede:
+  - **Riepilogo**: blocchi saliti, grado massimo, flash, benchmark, giornate, tracciati; un grafico a colonne
+    per grado con **fatti / disponibili** (es. 6A 10/15: la parte piena sono quelli fatti) e lo stesso per i benchmark.
+  - **Diario**: le giornate in cui hai scalato, raggruppate per mese; tocca una giornata per vedere i blocchi fatti.
+  - **Obiettivi**: i tuoi obiettivi e i tuoi progetti in apertura.
+  - **Altro**: admin (mappa prese), aggiorna, **Esci**, "Ricaricala da zero".
+- **Segna salita**: il grado proposto parte da quello del blocco; cambialo solo se secondo te è diverso.
 - **Indicatore in alto a destra**: compare solo quando serve. *"Salvataggio…"* = sta inviando;
   *"N in attesa"* = modifiche ancora da inviare; *"Offline · N in attesa"* = niente rete, riprova da solo
   (oppure toccalo per riprovare subito). Le modifiche in attesa non si perdono chiudendo l'app.

@@ -23,11 +23,13 @@
 }
 
 * { box-sizing: border-box; }
-html { height: 100%; -webkit-text-size-adjust: 100%; }
+html { height: 100%; -webkit-text-size-adjust: 100%; background: var(--barra); }
 body {
   margin: 0;
-  height: 100vh;
-  height: 100dvh;
+  /* Agganciato ai bordi dello schermo invece di height: 100dvh: su iPhone, con l'app aperta dalla
+     Home, le unità vh/dvh escludono la zona dell'orologio e in fondo restava una fascia vuota. */
+  position: fixed;
+  inset: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr); /* niente si allarga oltre lo schermo: i titoli lunghi finiscono con "…" */
@@ -138,7 +140,8 @@ main.piena { overflow: hidden; display: flex; flex-direction: column; }
   display: flex;
   background: var(--barra);
   border-top: 1px solid var(--bordo);
-  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  /* sotto le icone solo quanto serve a stare sopra la linea dell'iPhone, non tutta la zona sicura */
+  padding: 0 env(safe-area-inset-right, 0px) max(4px, calc(env(safe-area-inset-bottom, 0px) - 14px)) env(safe-area-inset-left, 0px);
   z-index: 5;
 }
 .barra-tab a {
@@ -558,9 +561,10 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
   background: var(--barra); font-weight: 800; font-size: 1.4rem; color: var(--accento);
 }
 .profilo-testa h2 { margin: 0; font-size: 1.3rem; }
-.tessere { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.tessere { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .tessera { background: var(--sup); border-radius: var(--raggio); padding: 12px 14px; display: grid; gap: 2px; }
-.tessera b { font-size: 1.6rem; line-height: 1.1; }
+.tessera { padding: 10px 12px; }
+.tessera b { font-size: 1.45rem; line-height: 1.1; }
 .tessera span { color: var(--tenue); font-size: .8rem; font-weight: 600; }
 .sezione { display: grid; gap: 10px; }
 .sezione h2 { margin: 0; font-size: 1.05rem; }
@@ -644,3 +648,51 @@ html:active-view-transition-type(indietro)::view-transition-new(vista) { animati
   padding: 0; border: 0; background: none; font: inherit; color: var(--accento);
   text-decoration: underline; cursor: pointer;
 }
+
+/* ---------- Profilo a schede ---------- */
+.schede {
+  display: flex; overflow-x: auto; scrollbar-width: none;
+  border-bottom: 1px solid var(--bordo); margin: -6px 0 -4px;
+}
+.schede::-webkit-scrollbar { display: none; }
+.schede [role="tab"] {
+  flex: 1 0 auto; position: relative; min-height: 44px; padding: 8px 12px;
+  border: 0; background: none; color: var(--tenue); font: inherit; font-size: .92rem; font-weight: 650; cursor: pointer;
+}
+.schede [role="tab"][aria-selected="true"] { color: var(--testo); }
+/* scheda scelta: sottolineatura (non solo colore), disegnata con un bordo che resta anche in forced-colors */
+.schede [role="tab"][aria-selected="true"]::after {
+  content: ""; position: absolute; inset: auto 10px -1px; border-block-end: 3px solid var(--accento); border-radius: 2px;
+}
+.schede [role="tab"]:focus-visible { outline: 2px solid var(--accento); outline-offset: -4px; border-radius: 10px; }
+.pannello-scheda { display: grid; gap: 20px; }
+.pannello-scheda[hidden] { display: none; }
+
+/* Diario: una scheda per giornata, raggruppate per mese */
+.diario { display: grid; gap: 8px; }
+.diario-mese { margin: 8px 0 0; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tenue); }
+.diario-mese:first-child { margin-top: 0; }
+.giorno { background: var(--sup); border-radius: 14px; }
+.giorno > summary {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 10px 12px; list-style: none; cursor: pointer; min-height: 60px;
+}
+.giorno > summary::-webkit-details-marker { display: none; }
+.data-giorno {
+  display: grid; justify-items: center; width: 46px; padding: 5px 0; border-radius: 10px;
+  background: var(--sup-2); line-height: 1.05;
+}
+.data-giorno .gs { font-size: .66rem; font-weight: 700; color: var(--tenue); text-transform: uppercase; }
+.data-giorno .n { font-size: 1.25rem; font-weight: 800; }
+.giorno-riassunto { font-weight: 700; }
+.giorno-riassunto small { display: block; color: var(--tenue); font-weight: 500; font-size: .8rem; }
+.giorno-gradi { display: flex; gap: 4px; align-items: center; }
+.giorno-gradi .altri { color: var(--tenue); font-size: .75rem; font-weight: 700; }
+.grado.mini { width: 34px; height: 28px; border-radius: 8px; font-size: .74rem; border-bottom-width: 3px; }
+.giorno[open] .giorno-gradi { display: none; }
+.giorno ul { list-style: none; margin: 0; padding: 0 12px 12px; display: grid; gap: 6px; }
+.giorno li a {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+  min-height: 44px; padding: 6px 10px; border-radius: 10px; background: var(--bg); color: inherit; text-decoration: none;
+}
+@media (max-width: 360px) { .giorno-gradi { display: none; } }
