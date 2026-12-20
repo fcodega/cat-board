@@ -4,7 +4,7 @@
  */
 self.CATBOARD_CONFIG = {
   // URL della Web App di Google Apps Script (finisce con /exec). Vedi README, passo 4.
-  API_URL: '',
+  API_URL: 'https://script.google.com/macros/s/AKfycbx_W6CeA0RX2N4qVjIf1G98pp4QzoVhjCSwMr1CiwTnj9QW2z_zEyzwoHHLVIRqhHcftQ/exec',
 
   // Foto del pannello (meglio WebP, 200-300 KB). Per cambiarla: metti il nuovo file in img/
   // e scrivi qui il suo nome. Dopo il cambio foto l'admin deve usare "Azzera mappatura"

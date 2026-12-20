@@ -35,7 +35,8 @@ progetti, salite, benchmark e statistiche. Si usa dallo smartphone e si aggiunge
 ## 1. Prepara il database (Google Sheet + Apps Script)
 
 Il database è il Google Sheet **"Cat Board DB"**
-([apri](https://docs.google.com/spreadsheets/d/1cn3j_yZe8ueAXXxF6AF3hq-SVdo1F13HLJbgeC6ct1M/edit)).
+([apri](https://docs.google.com/spreadsheets/d/1Bmv0_FYy3sJrJtSZGd7UUjS2cthzi7bde1Krwvo2VI0/edit)).
+Usa sempre l'account **proprietario** dello Sheet (un account Google personale, non di lavoro o scuola).
 
 1. Apri lo Sheet e scegli **Estensioni → Apps Script**. Si apre l'editor in una nuova scheda.
 2. In alto a sinistra clicca su **"Progetto senza titolo"** e rinominalo **Cat Board**.
@@ -76,7 +77,8 @@ Nella scheda `utenti` vedrai il nome, ma il PIN è salvato solo come *hash* con 
 3. Compila così:
    - **Descrizione**: `Cat Board`
    - **Esegui come**: **Me** (il tuo indirizzo)
-   - **Chi ha accesso**: **Chiunque**
+   - **Chi ha accesso**: **Chiunque** — proprio questa voce, *non* "Chiunque abbia un account Google":
+     con quella il sito non riesce a parlare con lo script (Google chiede di accedere e blocca le chiamate).
 4. Clicca **Esegui il deployment** (se lo chiede, autorizza di nuovo come al punto 1.6).
 5. Copia l'**URL dell'app web**: è lungo e finisce con **`/exec`**.
 6. Prova: incolla l'URL nel browser. Deve comparire una riga come
@@ -260,7 +262,7 @@ vedi la [pagina ufficiale delle quote](https://developers.google.com/apps-script
 | Problema | Soluzione |
 |---|---|
 | "Backend non ancora configurato" | Manca `API_URL` in `config.js` (punto 4). |
-| "Risposta non valida dal server" al login | La Web App non è pubblicata con **Chi ha accesso: Chiunque**, oppure l'URL non finisce con `/exec`. Rifai il punto 3. |
+| "Risposta non valida dal server" o "Server non raggiungibile" al login (con la rete che funziona) | La Web App non è pubblicata con **Chi ha accesso: Chiunque** (per esempio è su "Chiunque abbia un account Google"), oppure l'URL non finisce con `/exec`. Correggi da **Esegui il deployment → Gestisci deployment → ✏️** (l'URL resta uguale). |
 | *"Questa app è bloccata"* quando autorizzi lo script | Controlla tre cose: 1) stai usando l'account **proprietario dello Sheet**; 2) è un account personale (gli account di lavoro o scuola spesso bloccano gli script); 3) in cima a `Code.gs` c'è `/** @OnlyCurrentDoc */` (versione aggiornata del file). |
 | "Manca la scheda …: esegui setup()" | Esegui `setup` dall'editor Apps Script (punto 1.5). |
 | Ho modificato `Code.gs` ma non cambia nulla | Serve una **Nuova versione** del deployment (riquadro ⚠️ al punto 3). |
