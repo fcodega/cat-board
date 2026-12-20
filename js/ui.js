@@ -67,7 +67,7 @@ export function preparaSelectGradi() {
 /* ---------- Intestazione ---------- */
 
 let destinazioneIndietro = null;
-export function impostaHeader({ titolo = 'Cat Board', indietro = null, azioni = '' } = {}) {
+export function impostaHeader({ titolo = 'Cat Climbing', indietro = null, azioni = '' } = {}) {
   $('#titolo').textContent = titolo;
   const btn = $('#btn-indietro');
   btn.hidden = !indietro;

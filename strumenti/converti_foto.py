@@ -1,4 +1,4 @@
-"""Converte la foto del pannello in WebP leggero per Cat Board.
+"""Converte la foto del pannello in WebP leggero per Cat Climbing.
 
 Uso:
     python strumenti/converti_foto.py foto.jpg

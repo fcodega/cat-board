@@ -60,7 +60,7 @@ export function monta(main) {
       $('#azzera', main).disabled = lavoro.length === 0;
       $('#suggerimento', main).textContent = selezionata
         ? 'Presa selezionata: trascinala per spostarla, oppure eliminala. Tocca altrove per deselezionare.'
-        : 'Tocca il centro di ogni presa per aggiungerla. Tocca un cerchio per selezionarlo. Due dita per ingrandire. Si salva da solo.';
+        : 'Tocca il centro di ogni presa per aggiungerla (i piedini della base no: valgono sempre). Tocca un cerchio per selezionarlo. Due dita per ingrandire. Si salva da solo.';
     }
     function cambiato({ subito = false } = {}) {
       pannello.setPrese(lavoro);

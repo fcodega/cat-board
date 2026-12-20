@@ -7,7 +7,7 @@ export function monta(main, _parametri, { messaggio = '' } = {}) {
   main.innerHTML = `
     <section class="login">
       <div class="login-logo" aria-hidden="true">🐱</div>
-      <h1>Cat Board</h1>
+      <h1>Cat Climbing</h1>
       <p class="login-sotto">Il pannello di casa, in tasca.</p>
       ${!CONFIGURATO ? `<p class="avviso">Backend non ancora configurato: inserisci l'URL della Web App in
         <code>config.js</code> (vedi README). Per provare l'app senza backend apri la <a href="?mock#/login">demo</a>.</p>` : ''}

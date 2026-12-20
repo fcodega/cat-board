@@ -1,7 +1,7 @@
 {
   "name": "cat-board",
   "private": true,
-  "description": "Cat Board: web app per il pannello d'arrampicata. Questo file serve solo per test e sviluppo locale, il sito non ha build.",
+  "description": "Cat Climbing: web app per il pannello d'arrampicata. Questo file serve solo per test e sviluppo locale, il sito non ha build.",
   "type": "module",
   "scripts": {
     "test": "node --test test/",

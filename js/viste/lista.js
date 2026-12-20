@@ -39,7 +39,7 @@ export function voceBlocco(b) {
 
 export function monta(main) {
   impostaHeader({
-    titolo: 'Cat Board',
+    titolo: 'Cat Climbing',
     azioni: `<button type="button" class="btn-icona" id="btn-aggiorna" aria-label="Aggiorna i dati">${ICONE.aggiorna}</button>`,
   });
   main.innerHTML = `

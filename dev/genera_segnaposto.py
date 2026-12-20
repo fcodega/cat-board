@@ -77,12 +77,11 @@ for riga in range(13):
         r = random.choice([18, 22, 26, 30, 36, 44])
         presa(cx, cy, r, random.choice(COLORI))
         prese.append((cx, cy))
-# Appoggi piccoli sul kickboard
+# Appoggi piccoli sul kickboard: disegnati ma non mappati (i piedini della base valgono sempre)
 for col in range(8):
     cx = 90 + col * 145 + random.uniform(-25, 25)
     cy = H - KICK / 2 + random.uniform(-25, 25)
     presa(cx, cy, random.choice([14, 16, 18]), random.choice(COLORI))
-    prese.append((cx, cy))
 
 # Scritta
 try:

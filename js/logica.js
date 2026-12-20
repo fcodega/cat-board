@@ -1,5 +1,5 @@
 /**
- * Logica pura di Cat Board (niente DOM, niente rete): regole del pannello,
+ * Logica pura di Cat Climbing (niente DOM, niente rete): regole del pannello,
  * aggiornamenti ottimistici, dati derivati, filtri e statistiche.
  * La usano sia l'app sia i test Node (test/logica.test.js).
  * Le regole qui devono restare allineate a quelle di apps-script/Code.gs.
@@ -7,7 +7,8 @@
 
 export const GRADI = ['4', '4+', '5', '5+', '6A', '6A+', '6B', '6B+', '6C', '6C+',
   '7A', '7A+', '7B', '7B+', '7C', '7C+', '8A', '8A+', '8B', '8B+', '8C'];
-// Niente prese "piede": vale sempre feet follow hands (i piedi vanno solo sulle prese segnate).
+// Niente prese "piede": vale sempre feet follow hands (piedi sulle prese segnate del blocco),
+// e i piedini della base valgono sempre per tutti i blocchi, senza segnarli né mapparli.
 export const TIPI = ['partenza', 'mano', 'top'];
 export const NOMI_TIPO = { partenza: 'Partenza', mano: 'Mano', top: 'Top' };
 export const MAX_PARTENZE = 2;
@@ -32,7 +33,7 @@ export function oggiISO(d = new Date()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** Il vecchio tipo "piede" (il server lo accetta ancora) vale come "mano". */
+/** Il vecchio tipo "piede" (bozze o dati di versioni precedenti) vale come "mano". */
 export const tipoPresa = (tipo) => (tipo === 'piede' ? 'mano' : tipo);
 
 export function contaTipi(prese) {

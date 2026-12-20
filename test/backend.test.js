@@ -48,7 +48,7 @@ function conPrese() {
 
 const blocco = (id, extra = {}) => ({
   id, nome: 'Il gatto', grado: '6A', note: '',
-  prese: [{ id: 'pr000', tipo: 'partenza' }, { id: 'pr003', tipo: 'mano' }, { id: 'pr005', tipo: 'piede' }, { id: 'pr009', tipo: 'top' }],
+  prese: [{ id: 'pr000', tipo: 'partenza' }, { id: 'pr003', tipo: 'mano' }, { id: 'pr005', tipo: 'mano' }, { id: 'pr009', tipo: 'top' }],
   ...extra,
 });
 
@@ -182,7 +182,7 @@ describe('login e sessioni', () => {
     const r = JSON.parse(gas.doPost({ postData: { contents: '{non json' } }).getContent());
     assert.equal(r.codice, 'NON_VALIDO');
     ko({ action: 'boh', token: tok.admin }, 'NON_VALIDO');
-    assert.equal(JSON.parse(gas.doGet().getContent()).app, 'Cat Board');
+    assert.equal(JSON.parse(gas.doGet().getContent()).app, 'Cat Climbing');
   });
 });
 
@@ -242,6 +242,8 @@ describe('blocchi', () => {
     prova({ prese: [{ id: 'pr000', tipo: 'partenza' }, { id: 'pr000', tipo: 'top' }] });
     prova({ prese: [{ id: 'pr000', tipo: 'partenza' }, { id: 'zz999', tipo: 'top' }] });
     prova({ prese: [{ id: 'pr000', tipo: 'partenza' }, { id: 'pr009', tipo: 'boh' }] });
+    // niente prese "piede": feet follow hands, e i piedini della base valgono sempre senza segnarli
+    prova({ prese: [{ id: 'pr000', tipo: 'partenza' }, { id: 'pr005', tipo: 'piede' }, { id: 'pr009', tipo: 'top' }] });
     prova({ grado: '9A' });
     prova({ grado: '' });
     prova({ nome: '   ' });

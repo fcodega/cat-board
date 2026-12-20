@@ -1,5 +1,5 @@
 /*
- * Cat Board — configurazione.
+ * Cat Climbing — configurazione.
  * È l'unico file da modificare per collegare il backend e cambiare la foto del pannello.
  */
 self.CATBOARD_CONFIG = {

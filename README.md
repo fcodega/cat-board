@@ -1,4 +1,4 @@
-# 🐱 Cat Board
+# 🐱 Cat Climbing
 
 Web app per il pannello d'arrampicata di casa, in stile MoonBoard: blocchi tracciati sulla foto del pannello,
 progetti, salite, benchmark e statistiche. Si usa dallo smartphone e si aggiunge alla schermata Home come un'app.
@@ -9,7 +9,7 @@ progetti, salite, benchmark e statistiche. Si usa dallo smartphone e si aggiunge
   le modifiche si vedono all'istante e partono verso il server dopo (anche se sei senza rete).
 
 > **Prova subito senza configurare nulla:** apri l'app con `?mock` in fondo all'indirizzo
-> (per esempio `https://TUONOME.github.io/catboard/?mock`). È una demo con dati finti salvati solo nel tuo browser.
+> (per esempio `https://TUONOME.github.io/cat-climbing/?mock`). È una demo con dati finti salvati solo nel tuo browser.
 > Utenti demo: **Francesco** (admin) PIN `1234`, **Marco** `1111`, **Giulia** `2222`.
 
 ---
@@ -34,19 +34,19 @@ progetti, salite, benchmark e statistiche. Si usa dallo smartphone e si aggiunge
 
 ## 1. Prepara il database (Google Sheet + Apps Script)
 
-Il database è il Google Sheet **"Cat Board DB"**
+Il database è il Google Sheet **"Cat Climbing DB"**
 ([apri](https://docs.google.com/spreadsheets/d/1Bmv0_FYy3sJrJtSZGd7UUjS2cthzi7bde1Krwvo2VI0/edit)).
 Usa sempre l'account **proprietario** dello Sheet (un account Google personale, non di lavoro o scuola).
 
 1. Apri lo Sheet e scegli **Estensioni → Apps Script**. Si apre l'editor in una nuova scheda.
-2. In alto a sinistra clicca su **"Progetto senza titolo"** e rinominalo **Cat Board**.
+2. In alto a sinistra clicca su **"Progetto senza titolo"** e rinominalo **Cat Climbing**.
 3. Nel file `Code.gs` cancella tutto quello che c'è e incolla l'intero contenuto del file
    [`apps-script/Code.gs`](apps-script/Code.gs) di questo progetto.
 4. Clicca sull'icona del dischetto (**Salva progetto**).
 5. Nella barra in alto, nel menu a tendina delle funzioni, scegli **`setup`** e clicca **▶ Esegui**.
 6. La prima volta Google chiede l'autorizzazione:
    **Esamina autorizzazioni** → scegli **l'account proprietario dello Sheet** → **Consenti**.
-   Se compare *"Google non ha verificato questa app"* clicca **Avanzate** → **Vai a Cat Board (non sicuro)**.
+   Se compare *"Google non ha verificato questa app"* clicca **Avanzate** → **Vai a Cat Climbing (non sicuro)**.
    È normale: l'"app" è lo script che hai appena incollato tu, e lavora solo su questo Sheet.
    Se invece compare *"Questa app è bloccata"*, vedi [Problemi frequenti](#12-problemi-frequenti).
 7. Torna allo Sheet: ora ci sono le schede `utenti`, `sessioni`, `prese`, `blocchi`, `progetti`, `salite`
@@ -56,8 +56,8 @@ Usa sempre l'account **proprietario** dello Sheet (un account Google personale, 
 
 ## 2. Crea gli utenti
 
-1. **Ricarica la pagina dello Sheet**: dopo qualche secondo compare il menu **🐱 Cat Board**.
-2. **🐱 Cat Board → Crea utente…** e rispondi alle tre domande:
+1. **Ricarica la pagina dello Sheet**: dopo qualche secondo compare il menu **🐱 Cat Climbing**.
+2. **🐱 Cat Climbing → Crea utente…** e rispondi alle tre domande:
    - il **nome** con cui la persona entrerà nell'app (maiuscole/minuscole non contano);
    - un **PIN di 4-6 cifre** (meglio 6, vedi [Limiti noti](#11-limiti-noti));
    - se è **admin** (rispondi *Sì* solo per te).
@@ -65,7 +65,7 @@ Usa sempre l'account **proprietario** dello Sheet (un account Google personale, 
 
 Nella scheda `utenti` vedrai il nome, ma il PIN è salvato solo come *hash* con *salt* (non è leggibile).
 
-- **Cambiare un PIN**: **🐱 Cat Board → Cambia PIN di un utente…** (l'utente viene scollegato da tutti i telefoni).
+- **Cambiare un PIN**: **🐱 Cat Climbing → Cambia PIN di un utente…** (l'utente viene scollegato da tutti i telefoni).
 - **Togliere un utente**: elimina la sua riga nella scheda `utenti`. Non potrà più usare l'app.
 - **Senza menu** (alternativa): nell'editor Apps Script scrivi in fondo
   `function nuovi() { creaUtente('Marco', '123456', false); }`, scegli `nuovi` e premi **▶ Esegui**.
@@ -75,14 +75,14 @@ Nella scheda `utenti` vedrai il nome, ma il PIN è salvato solo come *hash* con 
 1. Nell'editor Apps Script clicca **Esegui il deployment → Nuovo deployment**.
 2. Accanto a "Seleziona tipo" clicca l'ingranaggio ⚙ e scegli **App web**.
 3. Compila così:
-   - **Descrizione**: `Cat Board`
+   - **Descrizione**: `Cat Climbing`
    - **Esegui come**: **Me** (il tuo indirizzo)
    - **Chi ha accesso**: **Chiunque** — proprio questa voce, *non* "Chiunque abbia un account Google":
      con quella il sito non riesce a parlare con lo script (Google chiede di accedere e blocca le chiamate).
 4. Clicca **Esegui il deployment** (se lo chiede, autorizza di nuovo come al punto 1.6).
 5. Copia l'**URL dell'app web**: è lungo e finisce con **`/exec`**.
 6. Prova: incolla l'URL nel browser. Deve comparire una riga come
-   `{"ok":true,"app":"Cat Board","versione":"1.0.0"}`.
+   `{"ok":true,"app":"Cat Climbing","versione":"1.1.0"}`.
 
 > ⚠️ **Se in futuro modifichi `Code.gs`**, salvare non basta: vai su
 > **Esegui il deployment → Gestisci deployment**, clicca la **matita** ✏️, in **Versione** scegli
@@ -106,14 +106,14 @@ GitHub Pages è gratuito: serve un account GitHub (gratis) e un repository **pub
 ### Strada facile, dal browser
 
 1. Crea un account su [github.com](https://github.com) (se non ce l'hai).
-2. In alto a destra **+ → New repository**. Nome: `catboard`. Visibilità: **Public**. Clicca **Create repository**.
+2. In alto a destra **+ → New repository**. Nome: `cat-climbing`. Visibilità: **Public**. Clicca **Create repository**.
 3. Nella pagina del repository vuoto clicca il link **uploading an existing file**.
 4. Trascina nella pagina **tutto il contenuto** della cartella del progetto
    (file e cartelle: `index.html`, `config.js`, `css`, `js`, `img`, `icons`, ecc.,
    compreso il file `.nojekyll`). Aspetta che finisca il caricamento e clicca **Commit changes**.
 5. Vai su **Settings → Pages**. In *Build and deployment* scegli **Source: Deploy from a branch**,
    **Branch: `main`** e cartella **`/ (root)`**, poi **Save**.
-6. Dopo 1-2 minuti l'app è online su **`https://TUONOME.github.io/catboard/`**
+6. Dopo 1-2 minuti l'app è online su **`https://TUONOME.github.io/cat-climbing/`**
    (il link esatto compare in cima alla pagina Settings → Pages).
 
 Per aggiornare un file (per esempio `config.js`): aprilo su GitHub, clicca la matita ✏️, modifica e
@@ -123,9 +123,9 @@ il messaggio *"È disponibile una nuova versione"* con il pulsante **Aggiorna**.
 ### Strada da terminale (se hai git e GitHub CLI)
 
 ```bash
-git init -b main && git add . && git commit -m "Cat Board"
-gh repo create catboard --public --source . --push
-gh api -X POST repos/{owner}/catboard/pages -f "source[branch]=main" -f "source[path]=/"
+git init -b main && git add . && git commit -m "Cat Climbing"
+gh repo create cat-climbing --public --source . --push
+gh api -X POST repos/{owner}/cat-climbing/pages -f "source[branch]=main" -f "source[path]=/"
 ```
 
 Il codice è pubblico, ma **i dati no**: stanno nel tuo Google Sheet, che resta privato.
@@ -133,13 +133,13 @@ L'URL della Web App in `config.js` è visibile, ma senza nome e PIN non si legge
 
 ## 6. Aggiungi l'app alla schermata Home
 
-Manda il link `https://TUONOME.github.io/catboard/` agli amici con il loro nome e PIN.
+Manda il link `https://TUONOME.github.io/cat-climbing/` agli amici con il loro nome e PIN.
 
 **iPhone (Safari)** — deve essere Safari:
 1. Apri il link.
 2. Tocca il pulsante **Condividi** (il quadrato con la freccia in su).
 3. Scorri e tocca **Aggiungi alla schermata Home** → **Aggiungi**.
-4. Apri Cat Board dall'icona del gatto e **accedi lì** (l'app sulla Home ha una memoria separata da Safari).
+4. Apri Cat Climbing dall'icona del gatto e **accedi lì** (l'app sulla Home ha una memoria separata da Safari).
 
 **Android (Chrome)**:
 1. Apri il link.
@@ -157,6 +157,7 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
 
 1. Accedi come admin → **Profilo → Mappa prese**.
 2. **Tocca il centro di ogni presa**: compare un cerchio azzurro. Si salva da solo.
+   **Non mappare i piedini della base**: valgono sempre per tutti i blocchi, come sulla MoonBoard.
 3. Per **spostare** una presa: toccala (diventa rosa) e trascinala. Per **eliminarla**: toccala e premi **Elimina presa**.
 4. **↶ Annulla** torna indietro di un passo. **Azzera** cancella tutta la mappatura (dopo un cambio foto).
 5. Allarga con **due dita** per essere precisi sulle prese piccole. Da computer è ancora più comodo:
@@ -171,7 +172,8 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   con l'icona dei cursori, filtri per grado e tracciatore e l'ordinamento (data, grado, salite).
 - **Nuovo blocco**: tocca le prese più volte per cambiarne il ruolo:
   🟢 **partenza** → 🔵 **mano** → 🔴 **top** → nessuno.
-  Non ci sono prese "solo piede": vale sempre **feet follow hands**, i piedi si mettono solo sulle prese segnate.
+  Non ci sono prese "solo piede": vale sempre **feet follow hands** (i piedi vanno sulle prese segnate del blocco)
+  e in più **tutti i piedini della base**, che valgono sempre e non si segnano.
   Servono 1 o 2 partenze e 1 o 2 top. Poi **Avanti**: nome, grado (scala Font, da 4 a 8C) e note.
   La bozza resta salvata se esci a metà.
 - **Pagina del blocco**: la foto con le prese colorate (zoom con due dita), **Aggiungi ai progetti**,
@@ -269,8 +271,8 @@ vedi la [pagina ufficiale delle quote](https://developers.google.com/apps-script
 | Ho modificato `Code.gs` ma non cambia nulla | Serve una **Nuova versione** del deployment (riquadro ⚠️ al punto 3). |
 | Il sito non si aggiorna dopo aver caricato file nuovi | Aspetta 1-2 minuti (GitHub Pages), poi chiudi e riapri l'app: compare "Nuova versione disponibile" → **Aggiorna**. |
 | "Offline · N in attesa" che non sparisce | Controlla la rete e tocca l'indicatore. Se compare un errore del server, guarda **Esecuzioni** nell'editor Apps Script. |
-| Non vedo il menu 🐱 Cat Board nello Sheet | Ricarica la pagina dello Sheet e aspetta qualche secondo. |
-| Ho perso il PIN da admin | Menu **🐱 Cat Board → Cambia PIN di un utente…** |
+| Non vedo il menu 🐱 Cat Climbing nello Sheet | Ricarica la pagina dello Sheet e aspetta qualche secondo. |
+| Ho perso il PIN da admin | Menu **🐱 Cat Climbing → Cambia PIN di un utente…** |
 
 Per vedere gli errori del backend: editor Apps Script → menu a sinistra **Esecuzioni**.
 

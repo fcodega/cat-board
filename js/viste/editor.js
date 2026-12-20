@@ -74,7 +74,7 @@ export function monta(main, [id]) {
         <div class="contatori" id="contatori" aria-live="polite"></div>
         <p class="suggerimento">Tocca una presa più volte: <b style="color:var(--c-partenza)">partenza</b> →
           <b style="color:var(--c-mano)">mano</b> → <b style="color:var(--c-top)">top</b> → nessuna.
-          I piedi seguono le mani: si usano solo le prese segnate.</p>
+          Piedi: le prese segnate e tutti i piedini della base (non vanno segnati).</p>
         <div class="barra-editor-azioni">
           <button type="button" class="btn" id="svuota">Svuota</button>
           <button type="button" class="btn primario" id="avanti">Avanti</button>

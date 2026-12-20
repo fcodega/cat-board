@@ -104,7 +104,7 @@ if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('n
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data && e.data.tipo === 'aggiornamento' && !avvisato) {
       avvisato = true;
-      toast('È disponibile una nuova versione di Cat Board.', {
+      toast('È disponibile una nuova versione di Cat Climbing.', {
         durata: 0,
         azione: { testo: 'Aggiorna', fn: () => location.reload() },
       });

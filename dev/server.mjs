@@ -1,5 +1,5 @@
 /**
- * Server statico minimale per provare Cat Board in locale (niente dipendenze).
+ * Server statico minimale per provare Cat Climbing in locale (niente dipendenze).
  *   node dev/server.mjs            → http://localhost:8080/?mock  (demo con finto backend)
  *   PORT=3000 node dev/server.mjs
  */
@@ -48,5 +48,5 @@ export function avviaServer(porta = 8080) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const porta = Number(process.env.PORT || 8080);
   await avviaServer(porta);
-  console.log(`Cat Board in locale: http://localhost:${porta}/?mock  (Ctrl+C per fermare)`);
+  console.log(`Cat Climbing in locale: http://localhost:${porta}/?mock  (Ctrl+C per fermare)`);
 }

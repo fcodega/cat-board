@@ -1,5 +1,5 @@
 /**
- * Test end-to-end di Cat Board in modalità demo (?mock), su Edge/Chrome headless
+ * Test end-to-end di Cat Climbing in modalità demo (?mock), su Edge/Chrome headless
  * in emulazione smartphone (390×844, touch). Usa tocchi veri sul pannello.
  *
  *   node dev/e2e.mjs [cartella-screenshot]
@@ -152,7 +152,7 @@ try {
   let nuovoId;
   await passo('creazione blocco toccando le prese', async () => {
     await vai('#/nuovo');
-    await attendi(`document.querySelectorAll('.g-libere circle').length > 100`);
+    await attendi(`document.querySelectorAll('.g-libere circle').length > 90`);
     await attendi(`document.querySelector('.pannello-stage img').complete`);
     await pausa(150);
     const muro = PRESE.filter((x) => x.y < 88 && x.x > 30 && x.x < 70).sort((a, b) => b.y - a.y);
@@ -247,7 +247,7 @@ try {
 
   await passo('mappatura: aggiunta, selezione, trascinamento, annulla', async () => {
     await vai('#/mappa');
-    await attendi(`document.querySelectorAll('.g-anelli .c-mappa').length > 100`);
+    await attendi(`document.querySelectorAll('.g-anelli .c-mappa').length > 90`);
     await attendi(`document.querySelector('.pannello-stage img').complete`);
     await pausa(150);
     const n0 = PRESE.length;

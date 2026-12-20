@@ -3,14 +3,14 @@
 //   Il permesso ampio ("tutti i fogli") dal 2026 viene spesso bloccato da Google ("Questa app è bloccata").
 
 /**
- * Cat Board — backend su Google Apps Script
+ * Cat Climbing — backend su Google Apps Script
  * =========================================
  *
  * Come si installa (passo passo nel README):
- *  1. Apri lo Sheet "Cat Board DB" → Estensioni → Apps Script.
+ *  1. Apri lo Sheet "Cat Climbing DB" → Estensioni → Apps Script.
  *  2. Cancella il contenuto di Code.gs, incolla tutto questo file e salva.
  *  3. Scegli la funzione "setup" in alto e premi ▶ Esegui (autorizza quando richiesto).
- *  4. Ricarica lo Sheet: compare il menu "🐱 Cat Board" → "Crea utente…".
+ *  4. Ricarica lo Sheet: compare il menu "🐱 Cat Climbing" → "Crea utente…".
  *  5. Esegui il deployment → Nuovo deployment → App web
  *     (Esegui come: Me · Chi ha accesso: Chiunque) e copia l'URL in config.js.
  *
@@ -18,7 +18,7 @@
  * Tutti i permessi sono verificati qui, non solo nell'interfaccia.
  */
 
-const VERSIONE = '1.0.0';
+const VERSIONE = '1.1.0';
 
 const SESSIONE_GIORNI = 180;              // durata del login sul telefono
 const MAX_TENTATIVI = 5;                  // PIN sbagliati per nome prima del blocco temporaneo
@@ -29,7 +29,8 @@ const CACHE_OPERAZIONI_SEC = 6 * 60 * 60; // per riconoscere un'operazione già 
 
 const GRADI = ['4', '4+', '5', '5+', '6A', '6A+', '6B', '6B+', '6C', '6C+',
   '7A', '7A+', '7B', '7B+', '7C', '7C+', '8A', '8A+', '8B', '8B+', '8C'];
-const TIPI_PRESA = ['partenza', 'mano', 'piede', 'top'];
+// Niente prese "piede": vale feet follow hands, e i piedini della base valgono sempre senza segnarli.
+const TIPI_PRESA = ['partenza', 'mano', 'top'];
 const MAX_PARTENZE = 2;
 const MAX_TOP = 2;
 const RE_ID = /^[A-Za-z][A-Za-z0-9_-]{3,39}$/;
@@ -71,7 +72,7 @@ let _tabelle = {};
 
 /** Aprendo l'URL della Web App nel browser si vede questo: utile per verificare il deployment. */
 function doGet() {
-  return json_({ ok: true, app: 'Cat Board', versione: VERSIONE });
+  return json_({ ok: true, app: 'Cat Climbing', versione: VERSIONE });
 }
 
 /** Unico endpoint dell'app. Corpo: JSON (inviato come text/plain per evitare il preflight CORS). */
@@ -424,7 +425,7 @@ function validaBlocco_(b) {
   const mappate = {};
   tabella_('prese').righe.forEach(function (p) { mappate[p.id] = true; });
   const viste = {};
-  const conta = { partenza: 0, mano: 0, piede: 0, top: 0 };
+  const conta = { partenza: 0, mano: 0, top: 0 };
   const prese = b.prese.map(function (p) {
     const pid = p && p.id;
     const tipo = p && p.tipo;
@@ -682,7 +683,7 @@ function nuovoId_(prefisso) {
 }
 
 /* ==========================================================================
- * Amministrazione: da lanciare dall'editor o dal menu "🐱 Cat Board" dello Sheet
+ * Amministrazione: da lanciare dall'editor o dal menu "🐱 Cat Climbing" dello Sheet
  * ======================================================================== */
 
 /**
@@ -724,7 +725,7 @@ function setup() {
 
 /**
  * Crea un utente. Esempio dall'editor: creaUtente('Marco', '1234', false)
- * (più comodo: menu "🐱 Cat Board" → "Crea utente…" nello Sheet).
+ * (più comodo: menu "🐱 Cat Climbing" → "Crea utente…" nello Sheet).
  */
 function creaUtente(nome, pin, admin) {
   nome = String(nome || '').trim();
@@ -767,9 +768,9 @@ function cambiaPin(nome, pin) {
   });
 }
 
-/** Aggiunge il menu "🐱 Cat Board" quando si apre lo Sheet. */
+/** Aggiunge il menu "🐱 Cat Climbing" quando si apre lo Sheet. */
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('🐱 Cat Board')
+  SpreadsheetApp.getUi().createMenu('🐱 Cat Climbing')
     .addItem('Crea utente…', 'menuCreaUtente')
     .addItem('Cambia PIN di un utente…', 'menuCambiaPin')
     .addSeparator()

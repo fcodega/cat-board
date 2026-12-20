@@ -1,5 +1,5 @@
 /**
- * Service worker di Cat Board.
+ * Service worker di Cat Climbing.
  * Strategia "stale-while-revalidate" per i file dell'app e per la foto del pannello:
  * si risponde subito dalla cache (avvio istantaneo, funziona anche offline) e intanto
  * si scarica la versione nuova, che sarà usata dall'apertura successiva.
