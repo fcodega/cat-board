@@ -54,7 +54,7 @@ const righe = (db, nome) => db.fogli.find((f) => f.nome === nome).celle.slice(1)
 
 async function passo(nome, fn) {
   passi++;
-  const etichetta = `${String(passi).padStart(2, '0')}-${nome}`.replace(/[^w.-]+/g, '_');
+  const etichetta = `${String(passi).padStart(2, '0')}-${nome}`.replace(/[^\w.-]+/g, '_');
   try {
     await fn();
     console.log(`✔ ${nome}`);
