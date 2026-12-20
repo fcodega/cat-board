@@ -11,6 +11,9 @@ const parametri = new URLSearchParams(location.search);
 export const MOCK = parametri.has('mock') || CONFIG.API_URL === 'mock';
 export const CONFIGURATO = MOCK || /^https:\/\/\S+$/.test(CONFIG.API_URL || '');
 
+// La demo ha prese finte, mappate sulla foto segnaposto: usa quella, non la foto vera.
+if (MOCK) CONFIG.FOTO_PANNELLO = 'img/pannello-segnaposto.webp';
+
 /** Errore restituito dal server (validazione, permessi, sessione scaduta...). */
 export class ErroreApi extends Error {
   constructor(codice, messaggio) {

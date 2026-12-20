@@ -9,7 +9,7 @@ self.CATBOARD_CONFIG = {
   // Foto del pannello (meglio WebP, 200-300 KB). Per cambiarla: metti il nuovo file in img/
   // e scrivi qui il suo nome. Dopo il cambio foto l'admin deve usare "Azzera mappatura"
   // e rimappare le prese, perché le loro posizioni sono riferite alla foto.
-  FOTO_PANNELLO: 'img/pannello-segnaposto.webp',
+  FOTO_PANNELLO: 'img/pannello.webp',
 
   // Raggio dei cerchi intorno alle prese, in percentuale della larghezza della foto.
   RAGGIO_PRESA: 2.6,
