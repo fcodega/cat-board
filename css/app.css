@@ -381,11 +381,14 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
   border-bottom: 4px solid var(--g, var(--bordo));
 }
 .grado small { font-size: .66rem; font-weight: 700; color: var(--tenue); }
-.grado.g1 { --g: #22c55e; }
-.grado.g2 { --g: #38bdf8; }
-.grado.g3 { --g: #f59e0b; }
-.grado.g4 { --g: #ef4444; }
-.grado.g5 { --g: #a855f7; }
+/* Fasce dei gradi (fasciaGrado in logica.js): bianco fino a 6A, verde fino a 6B+, giallo fino a 7A+,
+   rosso fino a 7C, nero da 7C+. */
+.grado.g-bianco { --g: #f1f5f9; }
+.grado.g-verde { --g: #22c55e; }
+.grado.g-giallo { --g: #facc15; }
+.grado.g-rosso { --g: #ef4444; }
+/* Una riga nera sul riquadro scuro non si vedrebbe: il riquadro diventa tutto nero, con un filo chiaro attorno */
+.grado.g-nero { --g: #000; background: #000; box-shadow: 0 0 0 1px rgba(232, 237, 244, .5); }
 .grado.grande { width: 64px; height: 64px; font-size: 1.35rem; }
 
 .badge {
@@ -566,6 +569,25 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
   background: var(--barra); font-weight: 800; font-size: 1.4rem; color: var(--accento);
 }
 .profilo-testa h2 { margin: 0; font-size: 1.3rem; }
+
+/* ---------- Utenti (admin) ---------- */
+.utenti { padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 14px; max-width: 720px; margin: 0 auto; }
+.utenti-testa { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.utenti-testa p { margin: 0; }
+.lista-utenti { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lista-utenti li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 10px 12px; border-radius: var(--raggio); background: var(--sup);
+}
+.avatar.piccolo { width: 40px; height: 40px; font-size: 1.05rem; }
+.utente-chi { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-width: 0; }
+.utente-chi .badge { white-space: nowrap; }
+.badge.senza-pin { background: rgba(239, 68, 68, .16); color: #fca5a5; }
+/* Il messaggio da mandare: si legge tutto e si può selezionare per copiarlo a mano */
+.invito {
+  margin: 0; padding: 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--bordo);
+  white-space: pre-wrap; font-size: .9rem; max-height: 40dvh; overflow: auto; user-select: text; -webkit-user-select: text;
+}
 .tessere { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .tessera { background: var(--sup); border-radius: var(--raggio); padding: 12px 14px; display: grid; gap: 2px; }
 .tessera { padding: 10px 12px; }

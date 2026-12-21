@@ -3,10 +3,53 @@ import assert from 'node:assert/strict';
 import {
   GRADI, prossimoTipo, contaTipi, erroriPrese, erroriBlocco, applicaOp, deriva, filtraBlocchi, versioneAlmeno,
   gradoMedioProposto, statisticheUtente, progressoPerGrado, fasiTabata, durataTabata, normalizzaTabata, proponiTraining, statoVuoto, nuovoId, oggiISO, FILTRI_DEFAULT, puoModificare,
+  fasciaGrado, erroriPin, erroriNuovoUtente, nomeUtentePulito, testoInvito,
 } from '../js/logica.js';
 
 const ME = { id: 'u_marco', nome: 'Marco', admin: false };
 const ADMIN = { id: 'u_admin', nome: 'Francesco', admin: true };
+
+describe('colori dei gradi', () => {
+  test('bianco fino a 6A, verde 6A+–6B+, giallo 6C–7A+, rosso 7B–7C, nero da 7C+', () => {
+    const fasce = Object.fromEntries(GRADI.map((g) => [g, fasciaGrado(g)]));
+    assert.deepEqual(fasce, {
+      4: 'bianco', '4+': 'bianco', 5: 'bianco', '5+': 'bianco', '6A': 'bianco',
+      '6A+': 'verde', '6B': 'verde', '6B+': 'verde',
+      '6C': 'giallo', '6C+': 'giallo', '7A': 'giallo', '7A+': 'giallo',
+      '7B': 'rosso', '7B+': 'rosso', '7C': 'rosso',
+      '7C+': 'nero', '8A': 'nero', '8A+': 'nero', '8B': 'nero', '8B+': 'nero', '8C': 'nero',
+    });
+    assert.equal(fasciaGrado(''), '');
+    assert.equal(fasciaGrado('9A'), '');
+  });
+});
+
+describe('utenti', () => {
+  const UTENTI = [{ id: 'u1', nome: 'Franci' }, { id: 'u2', nome: 'Gioele' }];
+
+  test('PIN: da 4 a 6 cifre, solo cifre', () => {
+    for (const pin of ['1234', '123456', ' 246810 ']) assert.deepEqual(erroriPin(pin), [], pin);
+    for (const pin of ['', '123', '1234567', '12a4', '12 34', undefined]) assert.equal(erroriPin(pin).length, 1, String(pin));
+  });
+
+  test('nuovo utente: nome obbligatorio, non doppio (maiuscole comprese), al massimo 30 caratteri', () => {
+    assert.deepEqual(erroriNuovoUtente({ nome: ' Luca ', pin: '246810' }, UTENTI), []);
+    assert.deepEqual(erroriNuovoUtente({ nome: 'gioele', pin: '123456' }, UTENTI), ['Esiste già un utente "gioele".']);
+    assert.deepEqual(erroriNuovoUtente({ nome: '  ', pin: '1' }, UTENTI), ['Scrivi il nome.', 'Il PIN deve avere da 4 a 6 cifre.']);
+    assert.equal(erroriNuovoUtente({ nome: 'x'.repeat(31), pin: '1234' }, UTENTI).length, 1);
+    assert.equal(nomeUtentePulito('  Luca   Rossi '), 'Luca Rossi');
+  });
+
+  test('invito: link, come installare su iPhone e Android, nome e PIN', () => {
+    const t = testoInvito({ nome: 'Luca', pin: '246810', url: 'https://esempio.it/cat-board/' });
+    for (const pezzo of ['Ciao Luca', 'https://esempio.it/cat-board/', 'Safari', 'Chrome', 'Nome: Luca', 'PIN: 246810']) {
+      assert.ok(t.includes(pezzo), pezzo);
+    }
+    const cambio = testoInvito({ nome: 'Gioele', pin: '135790', url: 'https://esempio.it/', nuovo: false });
+    assert.match(cambio, /PIN di Cat Climbing è cambiato/);
+    assert.ok(cambio.includes('PIN: 135790') && !cambio.includes('Safari'));
+  });
+});
 
 describe('ciclo delle prese', () => {
   test('nessuno → partenza → mano → top → nessuno (niente piedi: feet follow hands)', () => {

@@ -10,7 +10,8 @@
  *  1. Apri lo Sheet "Cat Climbing DB" → Estensioni → Apps Script.
  *  2. Cancella il contenuto di Code.gs, incolla tutto questo file e salva.
  *  3. Scegli la funzione "setup" in alto e premi ▶ Esegui (autorizza quando richiesto).
- *  4. Ricarica lo Sheet: compare il menu "🐱 Cat Climbing" → "Crea utente…".
+ *  4. Ricarica lo Sheet: compare il menu "🐱 Cat Climbing" → "Crea utente…" (il primo utente, admin).
+ *     Gli altri utenti l'admin li può creare anche dall'app (Profilo → Altro → Utenti).
  *  5. Esegui il deployment → Nuovo deployment → App web
  *     (Esegui come: Me · Chi ha accesso: Chiunque) e copia l'URL in config.js.
  *
@@ -18,7 +19,7 @@
  * Tutti i permessi sono verificati qui, non solo nell'interfaccia.
  */
 
-const VERSIONE = '1.2.0';
+const VERSIONE = '1.3.0';
 
 const SESSIONE_GIORNI = 180;              // durata del login sul telefono
 const MAX_TENTATIVI = 5;                  // PIN sbagliati per nome prima del blocco temporaneo
@@ -63,6 +64,13 @@ const SCRITTURE = {
   setBenchmark: setBenchmark_,
 };
 
+// Gestione degli utenti dall'app (solo admin). Non passano mai dal batch: il PIN non deve finire
+// nella coda offline salvata sul telefono, quindi l'app le chiama solo online, una alla volta.
+const GESTIONE_UTENTI = {
+  createUser: createUser_,
+  setPin: setPin_,
+};
+
 // Cache delle tabelle lette durante UNA richiesta.
 let _tabelle = {};
 
@@ -102,7 +110,7 @@ function gestisci_(req) {
   if (azione === 'batch') return batch_(req, me);
   if (azione === 'logout') return logout_(req.token);
 
-  const fn = SCRITTURE[azione];
+  const fn = SCRITTURE[azione] || GESTIONE_UTENTI[azione];
   if (!fn) throw errore_('NON_VALIDO', 'Azione sconosciuta: ' + azione);
   const risultato = conLock_(function () { return fn(req, me); });
   const out = Object.assign({ ok: true, me: me }, risultato || {});
@@ -277,7 +285,11 @@ function leggiTutto_(me) {
           flash: s.flash, grado_proposto: s.grado_proposto, nota: s.nota,
         };
       }),
-    utenti: tabella_('utenti').righe.map(pubblico_),
+    utenti: tabella_('utenti').righe.map(function (u) {
+      const p = pubblico_(u);
+      if (me.admin && !u.salt) p.senza_pin = true; // l'admin vede chi non può ancora entrare
+      return p;
+    }),
     versione: VERSIONE, // l'app la usa per sapere cosa accetta il server
   };
 }
@@ -486,6 +498,70 @@ function richiediModifica_(b, me) {
 
 function richiediAdmin_(me) {
   if (!me.admin) throw errore_('NON_AUTORIZZATO', 'Operazione riservata all\'admin.');
+}
+
+/* ==========================================================================
+ * Utenti: dall'app (solo admin) e dal menu dello Sheet
+ * ======================================================================== */
+
+/** Nuovo utente dall'app. Non è mai admin: admin si diventa solo dallo Sheet (colonna admin). */
+function createUser_(req, me) {
+  richiediAdmin_(me);
+  const u = aggiungiUtente_(req.nome, req.pin, false);
+  return { utente: pubblico_(u) };
+}
+
+/** Nuovo PIN dall'app. L'utente viene scollegato dagli altri telefoni (l'admin che cambia il suo resta dentro). */
+function setPin_(req, me) {
+  richiediAdmin_(me);
+  const id = String(req.utente_id || '');
+  const u = tabella_('utenti').righe.find(function (r) { return r.id === id; });
+  if (!id || !u) throw errore_('NON_VALIDO', 'Utente non trovato: forse è stato tolto dallo Sheet.');
+  impostaPin_(u, req.pin, u.id === me.id ? sha256Hex_(req.token) : null);
+  return { utente: pubblico_(u) };
+}
+
+function validaNome_(nome) {
+  nome = String(nome === null || nome === undefined ? '' : nome).trim().replace(/\s+/g, ' ');
+  if (!nome || nome.length > 30) throw errore_('NON_VALIDO', 'Nome non valido (da 1 a 30 caratteri).');
+  return nome;
+}
+
+function validaPin_(pin) {
+  pin = String(pin === null || pin === undefined ? '' : pin).trim();
+  if (!/^\d{4,6}$/.test(pin)) throw errore_('NON_VALIDO', 'Il PIN deve avere da 4 a 6 cifre.');
+  return pin;
+}
+
+/** Da chiamare dentro conLock_. */
+function aggiungiUtente_(nome, pin, admin) {
+  nome = validaNome_(nome);
+  pin = validaPin_(pin);
+  const utenti = tabella_('utenti');
+  if (utenti.righe.some(function (u) { return u.nome.toLowerCase() === nome.toLowerCase(); })) {
+    throw errore_('NON_VALIDO', 'Esiste già un utente "' + nome + '".');
+  }
+  const salt = casuale_();
+  return utenti.aggiungi({
+    id: nuovoId_('u'), nome: nome, pin_hash: hashPin_(pin, salt), salt: salt,
+    admin: admin === true, creato_il: adesso_(),
+  });
+}
+
+/**
+ * Da chiamare dentro conLock_. Salva il nuovo PIN (con un salt nuovo) e chiude le sessioni
+ * dell'utente, tranne quella con hash `tokenDaTenere` (chi cambia il proprio PIN resta dentro).
+ */
+function impostaPin_(u, pin, tokenDaTenere) {
+  pin = validaPin_(pin);
+  const salt = casuale_();
+  tabella_('utenti').aggiorna(u, { salt: salt, pin_hash: hashPin_(pin, salt) });
+  const sessioni = tabella_('sessioni');
+  const sue = sessioni.righe.filter(function (s) { return s.utente_id === u.id && s.token !== tokenDaTenere; });
+  const cache = CacheService.getScriptCache();
+  sue.forEach(function (s) { cache.remove('sess_' + s.token); });
+  eliminaTutte_(sessioni, sue);
+  cache.remove('tentativi_' + u.nome.toLowerCase());
 }
 
 /* ==========================================================================
@@ -739,21 +815,9 @@ function setup() {
  * (più comodo: menu "🐱 Cat Climbing" → "Crea utente…" nello Sheet).
  */
 function creaUtente(nome, pin, admin) {
-  nome = String(nome || '').trim();
-  pin = String(pin || '').trim();
-  if (!nome || nome.length > 30) throw new Error('Nome non valido (da 1 a 30 caratteri).');
-  if (!/^\d{4,6}$/.test(pin)) throw new Error('Il PIN deve avere da 4 a 6 cifre.');
   return conLock_(function () {
-    const utenti = tabella_('utenti');
-    if (utenti.righe.some(function (u) { return u.nome.toLowerCase() === nome.toLowerCase(); })) {
-      throw new Error('Esiste già un utente "' + nome + '".');
-    }
-    const salt = casuale_();
-    const u = utenti.aggiungi({
-      id: nuovoId_('u'), nome: nome, pin_hash: hashPin_(pin, salt), salt: salt,
-      admin: admin === true, creato_il: adesso_(),
-    });
-    console.log('Utente creato: ' + nome + (u.admin ? ' (admin)' : ''));
+    const u = aggiungiUtente_(nome, pin, admin === true);
+    console.log('Utente creato: ' + u.nome + (u.admin ? ' (admin)' : ''));
     return u.id;
   });
 }
@@ -761,20 +825,10 @@ function creaUtente(nome, pin, admin) {
 /** Cambia il PIN di un utente e lo scollega da tutti i telefoni. */
 function cambiaPin(nome, pin) {
   nome = String(nome || '').trim();
-  pin = String(pin || '').trim();
-  if (!/^\d{4,6}$/.test(pin)) throw new Error('Il PIN deve avere da 4 a 6 cifre.');
   return conLock_(function () {
-    const utenti = tabella_('utenti');
-    const u = utenti.righe.find(function (r) { return r.nome.toLowerCase() === nome.toLowerCase(); });
-    if (!u) throw new Error('Utente "' + nome + '" non trovato.');
-    const salt = casuale_();
-    utenti.aggiorna(u, { salt: salt, pin_hash: hashPin_(pin, salt) });
-    const sessioni = tabella_('sessioni');
-    const sue = sessioni.righe.filter(function (s) { return s.utente_id === u.id; });
-    const cache = CacheService.getScriptCache();
-    sue.forEach(function (s) { cache.remove('sess_' + s.token); });
-    eliminaTutte_(sessioni, sue);
-    CacheService.getScriptCache().remove('tentativi_' + u.nome.toLowerCase());
+    const u = tabella_('utenti').righe.find(function (r) { return r.nome.toLowerCase() === nome.toLowerCase(); });
+    if (!u) throw errore_('NON_VALIDO', 'Utente "' + nome + '" non trovato.');
+    impostaPin_(u, pin, null);
     return u.id;
   });
 }

@@ -11,6 +11,7 @@ import * as vEditor from './viste/editor.js';
 import * as vMappa from './viste/mappa.js';
 import * as vProfilo from './viste/profilo.js';
 import * as vTraining from './viste/training.js';
+import * as vUtenti from './viste/utenti.js';
 
 const ROTTE = [
   { re: /^#\/login$/, vista: vLogin, pubblica: true },
@@ -21,6 +22,7 @@ const ROTTE = [
   { re: /^#\/training$/, vista: vTraining, tab: 'training' },
   { re: /^#\/profilo$/, vista: vProfilo, tab: 'profilo' },
   { re: /^#\/mappa$/, vista: vMappa, tab: 'profilo' },
+  { re: /^#\/utenti$/, vista: vUtenti, tab: 'profilo' },
 ];
 
 let main = $('#vista');

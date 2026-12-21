@@ -177,12 +177,112 @@ describe('login e sessioni', () => {
     assert.equal(post({ action: 'login', nome: 'Marco', pin: '4321' }).ok, true);
   });
 
+  test('cambiaPin dal menu rifiuta utenti inesistenti e PIN non validi', () => {
+    const { gas } = nuovoBackend();
+    assert.throws(() => gas.cambiaPin('Nessuno', '1234'), /non trovato/);
+    assert.throws(() => gas.cambiaPin('Marco', '12'), /PIN/);
+  });
+
   test('richieste malformate', () => {
     const { gas, ko, tok } = nuovoBackend();
     const r = JSON.parse(gas.doPost({ postData: { contents: '{non json' } }).getContent());
     assert.equal(r.codice, 'NON_VALIDO');
     ko({ action: 'boh', token: tok.admin }, 'NON_VALIDO');
     assert.equal(JSON.parse(gas.doGet().getContent()).app, 'Cat Climbing');
+  });
+});
+
+describe('utenti dall\'app (admin)', () => {
+  const senzaPin = (foglio, id, nome) => {
+    const sh = foglio('utenti');
+    sh.getRange(sh.getLastRow() + 1, 1, 1, 6).setValues([[id, nome, '', '', 'FALSE', '2026-12-21T10:00:00.000Z']]);
+  };
+
+  test('solo l\'admin crea utenti e cambia PIN', () => {
+    const { ko, tok, tutto } = nuovoBackend();
+    ko({ action: 'createUser', token: tok.marco, nome: 'Luca', pin: '123456' }, 'NON_AUTORIZZATO');
+    const giulia = tutto(tok.marco).utenti.find((u) => u.nome === 'Giulia');
+    ko({ action: 'setPin', token: tok.marco, utente_id: giulia.id, pin: '123456' }, 'NON_AUTORIZZATO');
+    assert.ok(!tutto(tok.admin).utenti.some((u) => u.nome === 'Luca'));
+  });
+
+  test('l\'utente creato dall\'app entra col suo PIN, non è admin e nello Sheet c\'è solo l\'hash', () => {
+    const { ok, post, tok, foglio } = nuovoBackend();
+    const r = ok({ action: 'createUser', token: tok.admin, nome: '  Luca   Rossi ', pin: '246810', admin: true, getAll: true });
+    assert.deepEqual(Object.keys(r.utente).sort(), ['admin', 'id', 'nome']);
+    assert.equal(r.utente.nome, 'Luca Rossi');
+    assert.equal(r.utente.admin, false, 'admin si diventa solo dallo Sheet');
+    assert.ok(r.dati.utenti.some((u) => u.id === r.utente.id), 'la risposta porta i dati aggiornati');
+    assert.ok(!/pin_hash|salt|246810/.test(JSON.stringify(r)));
+    assert.ok(!foglio('utenti').getDataRange().getValues().flat().includes('246810'));
+    const login = post({ action: 'login', nome: 'luca rossi', pin: '246810' });
+    assert.equal(login.ok, true, login.errore);
+    assert.equal(login.me.admin, false);
+  });
+
+  test('createUser rifiuta nomi doppi (maiuscole comprese), vuoti o lunghi e PIN non validi', () => {
+    const { ko, tok, tutto } = nuovoBackend();
+    const n = tutto(tok.admin).utenti.length;
+    ko({ action: 'createUser', token: tok.admin, nome: 'MARCO', pin: '123456' }, 'NON_VALIDO');
+    ko({ action: 'createUser', token: tok.admin, nome: '   ', pin: '123456' }, 'NON_VALIDO');
+    ko({ action: 'createUser', token: tok.admin, nome: 'x'.repeat(31), pin: '123456' }, 'NON_VALIDO');
+    for (const pin of ['123', '1234567', '12a4', '', null, 1234.5]) {
+      ko({ action: 'createUser', token: tok.admin, nome: 'Luca', pin }, 'NON_VALIDO');
+    }
+    assert.equal(tutto(tok.admin).utenti.length, n);
+  });
+
+  test('setPin: l\'utente viene scollegato, il PIN vecchio non vale più, quello nuovo sì', () => {
+    const { ok, ko, post, tok, tutto } = nuovoBackend();
+    const marco = tutto(tok.admin).utenti.find((u) => u.nome === 'Marco');
+    ok({ action: 'setPin', token: tok.admin, utente_id: marco.id, pin: '975310' });
+    ko({ action: 'getAll', token: tok.marco }, 'TOKEN_NON_VALIDO');
+    ko({ action: 'login', nome: 'Marco', pin: '5678' }, 'CREDENZIALI');
+    assert.equal(post({ action: 'login', nome: 'Marco', pin: '975310' }).ok, true);
+    ok({ action: 'getAll', token: tok.giulia }); // gli altri restano dentro
+  });
+
+  test('setPin sul proprio utente: l\'admin resta collegato su questo telefono, gli altri si chiudono', () => {
+    const { ok, ko, post, tok, tutto } = nuovoBackend();
+    const altro = post({ action: 'login', nome: 'Francesco', pin: '1234' }).token;
+    const io = tutto(tok.admin).utenti.find((u) => u.nome === 'Francesco');
+    ok({ action: 'setPin', token: tok.admin, utente_id: io.id, pin: '864200' });
+    ok({ action: 'getAll', token: tok.admin });
+    ko({ action: 'getAll', token: altro }, 'TOKEN_NON_VALIDO');
+    assert.equal(post({ action: 'login', nome: 'Francesco', pin: '864200' }).ok, true);
+  });
+
+  test('setPin rifiuta utenti inesistenti e PIN non validi', () => {
+    const { ko, tok, tutto } = nuovoBackend();
+    const marco = tutto(tok.admin).utenti.find((u) => u.nome === 'Marco');
+    ko({ action: 'setPin', token: tok.admin, utente_id: 'u000000000000', pin: '123456' }, 'NON_VALIDO');
+    ko({ action: 'setPin', token: tok.admin, pin: '123456' }, 'NON_VALIDO');
+    ko({ action: 'setPin', token: tok.admin, utente_id: marco.id, pin: '12' }, 'NON_VALIDO');
+  });
+
+  test('chi è nello Sheet senza PIN: solo l\'admin lo vede, e col PIN impostato dall\'app entra', () => {
+    const { ok, post, tok, tutto, foglio } = nuovoBackend();
+    senzaPin(foglio, 'u0123456789ab', 'Gipo');
+    assert.equal(post({ action: 'login', nome: 'Gipo', pin: '666000' }).ok, false);
+    assert.equal(tutto(tok.admin).utenti.find((u) => u.nome === 'Gipo').senza_pin, true);
+    assert.ok(tutto(tok.marco).utenti.every((u) => !('senza_pin' in u)), 'gli altri non lo vedono');
+    assert.ok(tutto(tok.admin).utenti.filter((u) => u.senza_pin).length === 1, 'chi ha il PIN non è segnato');
+    ok({ action: 'setPin', token: tok.admin, utente_id: 'u0123456789ab', pin: '666000' });
+    assert.ok(!('senza_pin' in tutto(tok.admin).utenti.find((u) => u.nome === 'Gipo')));
+    // il blocco temporaneo per i tentativi sbagliati di prima non resta
+    assert.equal(post({ action: 'login', nome: 'Gipo', pin: '666000' }).ok, true);
+  });
+
+  test('creare utenti e cambiare PIN non passa dal batch (il PIN non entra nella coda offline)', () => {
+    const { post, tok, tutto } = nuovoBackend();
+    const marco = tutto(tok.admin).utenti.find((u) => u.nome === 'Marco');
+    const r = post({
+      action: 'batch', token: tok.admin,
+      ops: [{ action: 'createUser', nome: 'Luca', pin: '123456' }, { action: 'setPin', utente_id: marco.id, pin: '111111' }],
+    });
+    assert.deepEqual(r.risultati.map((x) => x.codice), ['NON_VALIDO', 'NON_VALIDO']);
+    assert.ok(!tutto(tok.admin).utenti.some((u) => u.nome === 'Luca'));
+    assert.equal(post({ action: 'login', nome: 'Marco', pin: '5678' }).ok, true);
   });
 });
 

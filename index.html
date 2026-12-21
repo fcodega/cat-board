@@ -169,6 +169,52 @@
     </form>
   </dialog>
 
+  <!-- Utenti (solo admin). Il PIN si vede mentre lo scrivi: è per un'altra persona, va letto bene. -->
+  <dialog id="dlg-utente" aria-labelledby="dlg-utente-titolo">
+    <form method="dialog" class="modulo">
+      <h1 id="dlg-utente-titolo">Nuovo utente</h1>
+      <label>Nome (quello con cui entrerà)
+        <input name="nome" maxlength="30" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" autofocus>
+      </label>
+      <label>PIN di 4-6 cifre
+        <input name="pin" inputmode="numeric" maxlength="6" autocomplete="off" spellcheck="false" enterkeyhint="done">
+      </label>
+      <p class="dlg-testo piccolo">Meglio 6 cifre. Dopo ti preparo il messaggio da mandargli, con il link e il PIN.</p>
+      <p class="errori" role="alert"></p>
+      <div class="azioni-dlg">
+        <button value="ok" class="btn primario">Crea</button>
+        <button value="annulla" class="btn" formnovalidate>Annulla</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-pin" aria-labelledby="dlg-pin-titolo">
+    <form method="dialog" class="modulo">
+      <h1 id="dlg-pin-titolo">Nuovo PIN</h1>
+      <p class="dlg-testo" data-campo="chi"></p>
+      <label>PIN di 4-6 cifre
+        <input name="pin" inputmode="numeric" maxlength="6" autocomplete="off" spellcheck="false" enterkeyhint="done" autofocus>
+      </label>
+      <p class="errori" role="alert"></p>
+      <div class="azioni-dlg">
+        <button value="ok" class="btn primario">Salva PIN</button>
+        <button value="annulla" class="btn" formnovalidate>Annulla</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-invito" aria-labelledby="dlg-invito-titolo">
+    <form method="dialog" class="modulo">
+      <h1 id="dlg-invito-titolo">Fatto</h1>
+      <p class="dlg-testo">Mandagli questo messaggio:</p>
+      <p class="invito" data-campo="testo"></p>
+      <div class="azioni-dlg">
+        <button type="button" class="btn primario" data-azione="invia" autofocus>Invia</button>
+        <button value="chiudi" class="btn">Chiudi</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Timer del training (a tutto schermo) -->
   <dialog id="dlg-timer" class="dlg-timer" aria-labelledby="timer-fase">
     <div class="timer" data-fase="preparazione">

@@ -161,6 +161,38 @@ export function esegui(action, dati) {
   programmaSync(300);
 }
 
+/**
+ * Operazione da fare subito, online, fuori dalla coda: per i PIN, che non devono restare salvati
+ * sul telefono in attesa della rete. Restituisce la risposta del server e aggiorna i dati;
+ * se non riesce lancia l'errore (ErroreApi o ErroreRete) e non resta nulla da ritentare.
+ */
+export async function eseguiOnline(action, campi) {
+  if (!loggato()) throw new ErroreApi('TOKEN_NON_VALIDO', 'Sessione scaduta: accedi di nuovo.');
+  const token = sessione.token;
+  const sessioneCambiata = () => !sessione || sessione.token !== token;
+  let r;
+  try {
+    r = await chiama({ ...campi, action, token, getAll: true });
+  } catch (e) {
+    if (e instanceof ErroreApi && e.codice === 'TOKEN_NON_VALIDO' && !sessioneCambiata()) {
+      sessione = { ...sessione, token: null };
+      scrivi(K.sessione, sessione);
+      emetti('sessione-scaduta', e.message);
+    }
+    throw e;
+  }
+  if (sessioneCambiata()) return r;
+  impostaServer(r.dati);
+  sessione = { ...sessione, me: r.me };
+  sync.ultima = Date.now();
+  salvaTutto();
+  ricalcola();
+  notifica();
+  // Una sincronizzazione partita prima potrebbe riportare dati di prima: se ce n'è una in corso, se ne fa un'altra dopo
+  if (inCorso) ancora = true;
+  return r;
+}
+
 function programmaSync(ms) {
   clearTimeout(timerSync);
   timerSync = setTimeout(sincronizza, ms);

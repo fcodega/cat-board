@@ -36,6 +36,7 @@ const FILE_APP = [
   'js/viste/mappa.js',
   'js/viste/profilo.js',
   'js/viste/training.js',
+  'js/viste/utenti.js',
   'icons/favicon-32.png',
   'icons/icon-192.png',
   'icons/apple-touch-icon.png',

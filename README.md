@@ -63,11 +63,16 @@ Usa sempre l'account **proprietario** dello Sheet (un account Google personale, 
    - il **nome** con cui la persona entrerà nell'app (maiuscole/minuscole non contano);
    - un **PIN di 4-6 cifre** (meglio 6, vedi [Limiti noti](#11-limiti-noti));
    - se è **admin** (rispondi *Sì* solo per te).
-3. Ripeti per ogni amico (massimo consigliato: 15).
+3. Gli amici puoi crearli così, oppure **dall'app**, anche dal telefono: entra come admin e vai su
+   **Profilo → Altro → Utenti → Nuovo utente** (nome e PIN). Subito dopo l'app prepara il messaggio da mandargli
+   (link, come installarla su iPhone e Android, nome e PIN): **Invia** apre WhatsApp e le altre app del telefono.
+   Da lì cambi anche il PIN di chiunque (**Cambia PIN**) e vedi chi è nello Sheet **senza PIN** (non può entrare
+   finché non glielo imposti). Gli utenti creati dall'app non sono mai admin. Massimo consigliato: 15.
 
 Nella scheda `utenti` vedrai il nome, ma il PIN è salvato solo come *hash* con *salt* (non è leggibile).
 
-- **Cambiare un PIN**: **🐱 Cat Climbing → Cambia PIN di un utente…** (l'utente viene scollegato da tutti i telefoni).
+- **Cambiare un PIN**: **Utenti → Cambia PIN** nell'app, oppure **🐱 Cat Climbing → Cambia PIN di un utente…**
+  (l'utente viene scollegato da tutti i telefoni; se cambi il tuo dall'app resti collegato su quel telefono).
 - **Togliere un utente**: elimina la sua riga nella scheda `utenti`. Non potrà più usare l'app.
 - **Senza menu** (alternativa): nell'editor Apps Script scrivi in fondo
   `function nuovi() { creaUtente('Marco', '123456', false); }`, scegli `nuovi` e premi **▶ Esegui**.
@@ -84,7 +89,7 @@ Nella scheda `utenti` vedrai il nome, ma il PIN è salvato solo come *hash* con 
 4. Clicca **Esegui il deployment** (se lo chiede, autorizza di nuovo come al punto 1.6).
 5. Copia l'**URL dell'app web**: è lungo e finisce con **`/exec`**.
 6. Prova: incolla l'URL nel browser. Deve comparire una riga come
-   `{"ok":true,"app":"Cat Climbing","versione":"1.2.0"}`.
+   `{"ok":true,"app":"Cat Climbing","versione":"1.3.0"}`.
 
 > ⚠️ **Se in futuro modifichi `Code.gs`**, salvare non basta: vai su
 > **Esegui il deployment → Gestisci deployment**, clicca la **matita** ✏️, in **Versione** scegli
@@ -170,6 +175,8 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
 ## 8. Come si usa
 
 - **Blocchi**: la lista con grado, nome, tracciatore, data e numero di salite.
+  Il colore sotto il grado dice la fascia: **bianco** fino a 6A, **verde** 6A+–6B+, **giallo** 6C–7A+,
+  **rosso** 7B–7C, **nero** da 7C+ (il riquadro diventa tutto nero).
   Badge: **★ B** = benchmark, **✓ Salito** = l'hai salito, **Obiettivo** = è tra i tuoi obiettivi,
   **🚧 In apertura** = progetto non ancora concluso. Il grado **?** vuol dire "da definire".
   Sotto il grado, **≈6C** è il grado medio proposto da chi l'ha salito (se le proposte sono almeno 2;
@@ -214,7 +221,7 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
     per grado con **fatti / disponibili** (es. 6A 10/15: la parte piena sono quelli fatti) e lo stesso per i benchmark.
   - **Diario**: le giornate in cui hai scalato, raggruppate per mese; tocca una giornata per vedere i blocchi fatti.
   - **Obiettivi**: i tuoi obiettivi e i tuoi progetti in apertura.
-  - **Altro**: admin (mappa prese), aggiorna, **Esci**, "Ricaricala da zero".
+  - **Altro**: admin (**Utenti**, mappa prese), aggiorna, **Esci**, "Ricaricala da zero".
 - **Segna salita**: il grado proposto parte da quello del blocco; cambialo solo se secondo te è diverso.
 - **Indicatore in alto a destra**: compare solo quando serve. *"Salvataggio…"* = sta inviando;
   *"N in attesa"* = modifiche ancora da inviare; *"Offline · N in attesa"* = niente rete, riprova da solo
@@ -264,7 +271,7 @@ Poi metti lo stesso colore in `manifest.json` (`theme_color` e `background_color
   riesce a leggere lo Sheet: lo si ricava in pochi secondi provando tutte le combinazioni.
   **Non condividere lo Sheet** e chiedi agli amici di **non usare PIN che usano altrove** (banca, telefono).
 - Il login resta valido 6 mesi sul telefono (token salvato nel browser): chi ha in mano il telefono sbloccato
-  è dentro. "Esci" dal profilo o "Cambia PIN" dal menu dello Sheet lo scollegano. Nella scheda `sessioni`
+  è dentro. "Esci" dal profilo o "Cambia PIN" (in Utenti o nel menu dello Sheet) lo scollegano. Nella scheda `sessioni`
   c'è solo l'hash del token, quindi chi legge lo Sheet non può usarlo per entrare.
 - L'URL della Web App è pubblico (sta in `config.js`): chiunque può tentare un login, ma non vedere i dati senza PIN.
 - La Web App gira con il tuo account ("Esegui come: Me") ma chiede il permesso **solo su questo Sheet**
@@ -350,7 +357,8 @@ Gli ID di blocchi, salite e prese sono generati dal telefono e il server è **id
 Un solo endpoint `doPost`, corpo JSON con `action`:
 `login`, `logout`, `getAll`, `batch`, `createBlock`, `updateBlock`, `deleteBlock`, `toggleProject`
 (con `attivo: true/false`, idempotente), `logSend`, `deleteSend`, `saveHolds` (sostituisce tutta la mappatura),
-`setBenchmark`. Risposte `{ ok: true, ... }` oppure `{ ok: false, codice, errore }`;
+`setBenchmark`; solo per l'admin e fuori dal `batch` (il PIN non entra nella coda offline) `createUser`
+(`nome`, `pin`: mai admin) e `setPin` (`utente_id`, `pin`). Risposte `{ ok: true, ... }` oppure `{ ok: false, codice, errore }`;
 `codice: "TOKEN_NON_VALIDO"` riporta l'app al login. Permessi verificati lato server.
 
 ### Provare in locale

@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { avviaServer } from './server.mjs';
 import { avviaBrowser } from './cdp.mjs';
+import { fasciaGrado } from '../js/logica.js';
 
 const CARTELLA = process.argv[2] || 'dev/e2e-screenshot';
 mkdirSync(CARTELLA, { recursive: true });
@@ -498,6 +499,111 @@ try {
     await p.valuta(`document.querySelector('#tab-diario').focus(); document.querySelector('#tab-diario').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); true`);
     assert.equal(await p.valuta(`document.activeElement.id`), 'tab-obiettivi');
     await clic('#tab-riepilogo');
+  });
+
+  await passo('colori dei gradi: bianco, verde, giallo, rosso, nero', async () => {
+    await vai('#/blocchi');
+    await attendi(`document.querySelectorAll('.lista-blocchi .voce').length >= 5`);
+    const badge = await p.valuta(`[...document.querySelectorAll('.lista-blocchi .voce .grado')]
+      .map((el) => [el.firstChild.textContent.trim(), el.className])`);
+    for (const [grado, classe] of badge) {
+      const fascia = fasciaGrado(grado);
+      if (fascia) assert.ok(classe.includes(`g-${fascia}`), `${grado}: ${classe}`);
+    }
+    // Una fila con tutte le fasce, per vederle (e il nero deve staccarsi dallo sfondo scuro)
+    const colori = await p.valuta(`(() => {
+      const fila = document.createElement('div');
+      fila.id = 'fila-gradi';
+      fila.style.cssText = 'position:fixed;left:12px;right:12px;top:120px;z-index:50;display:flex;gap:10px;padding:14px;background:var(--sup);border-radius:14px';
+      fila.innerHTML = ['5+', '6B', '7A', '7B+', '8A'].map((g) => '<span class="grado ' + ${JSON.stringify(Object.fromEntries(['5+', '6B', '7A', '7B+', '8A'].map((g) => [g, `g-${fasciaGrado(g)}`])))}[g] + '">' + g + '</span>').join('');
+      document.body.append(fila);
+      return [...fila.children].map((el) => { const s = getComputedStyle(el); return [el.textContent, s.borderBottomColor, s.backgroundColor, s.boxShadow]; });
+    })()`);
+    assert.deepEqual(colori.map((c) => c[1]), ['rgb(241, 245, 249)', 'rgb(34, 197, 94)', 'rgb(250, 204, 21)', 'rgb(239, 68, 68)', 'rgb(0, 0, 0)']);
+    assert.equal(colori[4][2], 'rgb(0, 0, 0)', 'il nero è tutto il riquadro');
+    assert.notEqual(colori[4][3], 'none', 'col filo chiaro attorno');
+    await scatta('10c-colori-gradi');
+    await p.valuta(`document.getElementById('fila-gradi').remove(); true`);
+  });
+
+  await passo('admin: Utenti — crea un utente con l\'invito, PIN nuovo, chi non ha il PIN', async () => {
+    await vai('#/profilo');
+    await attendi(`document.querySelector('.profilo')`);
+    await clic('#tab-altro');
+    await clic('a[href="#/utenti"]');
+    await attendi(`document.querySelectorAll('.lista-utenti li').length === 3`);
+    assert.equal(await conta('[data-campo=vecchio]'), 0, 'server aggiornato: niente avviso');
+    assert.match(await testo('.lista-utenti'), /Francesco\s*\(tu\)/);
+    // Nuovo utente: prima con errori (nome già usato, PIN corto), il modulo resta aperto
+    await clic('[data-azione=nuovo]');
+    await attendi(`document.querySelector('#dlg-utente').open`);
+    assert.equal(await p.valuta(`document.activeElement === document.querySelector('#dlg-utente [name=nome]')`), true, 'focus sul nome');
+    assert.equal(await p.valuta(`document.querySelector('#dlg-utente [name=pin]').inputMode`), 'numeric');
+    await imposta('#dlg-utente [name=nome]', 'marco');
+    await imposta('#dlg-utente [name=pin]', '12');
+    await clic('#dlg-utente button[value=ok]');
+    assert.equal(await testo('#dlg-utente .errori'), 'Esiste già un utente "marco". Il PIN deve avere da 4 a 6 cifre.');
+    assert.equal(await p.valuta(`document.querySelector('#dlg-utente').open`), true);
+    await imposta('#dlg-utente [name=nome]', '  Luca ');
+    await imposta('#dlg-utente [name=pin]', '246810');
+    await scatta('10d-nuovo-utente');
+    await clic('#dlg-utente button[value=ok]');
+    await attendi(`document.querySelector('#dlg-invito').open`, { messaggio: 'messaggio da mandare' });
+    assert.equal(await testo('#dlg-invito-titolo'), 'Luca può entrare');
+    const invito = await testo('#dlg-invito [data-campo=testo]');
+    for (const pezzo of [`${BASE}/`, 'Safari', 'Chrome', 'Nome: Luca', 'PIN: 246810']) assert.ok(invito.includes(pezzo), pezzo);
+    assert.ok(!invito.includes('mock'), 'il link è quello dell\'app, senza ?mock');
+    await scatta('10e-invito');
+    await p.valuta(`navigator.share = async (d) => { window.__condiviso = d.text; }; true`);
+    await clic('#dlg-invito [data-azione=invia]');
+    await attendi(`!document.querySelector('#dlg-invito').open`);
+    assert.equal(await p.valuta(`window.__condiviso`), invito);
+    await attendi(`document.querySelectorAll('.lista-utenti li').length === 4`);
+    // Il PIN non resta sul telefono (né in coda né nei dati) e nello Sheet c'è solo l'hash
+    assert.equal(await p.valuta(`Object.keys(localStorage).filter((k) => k !== 'cb.mock.db').some((k) => localStorage.getItem(k).includes('246810'))`), false);
+    const db = await dbMock();
+    const luca = righe(db, 'utenti').find((r) => r[1] === 'Luca');
+    assert.ok(luca && /^[0-9a-f]{64}$/.test(luca[2]) && luca[4] === 'FALSE', 'Luca con hash, non admin');
+    assert.ok(!JSON.stringify(db).includes('246810'));
+    const login = (nome, pin) => p.valuta(`import('./dev/mock-backend.js').then((m) => m.chiama({ action: 'login', nome: ${JSON.stringify(nome)}, pin: ${JSON.stringify(pin)} })).then((r) => r.ok)`);
+    assert.equal(await login('luca', '246810'), true, 'Luca entra');
+    // Cambia PIN di Luca
+    await clic('[data-utente] [aria-label="Cambia il PIN di Luca"]');
+    await attendi(`document.querySelector('#dlg-pin').open`);
+    assert.equal(await testo('#dlg-pin-titolo'), 'Nuovo PIN di Luca');
+    assert.match(await testo('#dlg-pin [data-campo=chi]'), /scollegato/);
+    await imposta('#dlg-pin [name=pin]', '975310');
+    await clic('#dlg-pin button[value=ok]');
+    await attendi(`document.querySelector('#dlg-invito').open`);
+    assert.equal(await testo('#dlg-invito-titolo'), 'PIN di Luca cambiato');
+    assert.match(await testo('#dlg-invito [data-campo=testo]'), /è cambiato[\s\S]*PIN: 975310/);
+    await clic('#dlg-invito button[value=chiudi]');
+    assert.equal(await login('Luca', '246810'), false, 'il PIN vecchio non vale più');
+    assert.equal(await login('Luca', '975310'), true, 'quello nuovo sì');
+    // Qualcuno scritto nello Sheet senza PIN: l'admin lo vede e glielo imposta
+    await p.valuta(`(() => { const db = JSON.parse(localStorage.getItem('cb.mock.db')); const f = db.fogli.find((x) => x.nome === 'utenti');
+      f.celle.push(['u0123456789ab', 'Gipo', '', '', 'FALSE', '2026-12-21T10:00:00.000Z']); localStorage.setItem('cb.mock.db', JSON.stringify(db)); return true; })()`);
+    await p.ricarica();
+    await attendi(`document.querySelectorAll('.lista-utenti li').length === 5 && !!document.querySelector('.badge.senza-pin')`, { timeout: 10000, messaggio: 'Gipo senza PIN' });
+    assert.match(await testo('.utenti-testa'), /5 utenti · 1 senza PIN/);
+    await scatta('10f-utenti');
+    await vai('#/profilo');
+    await attendi(`document.querySelector('#pan-altro .avviso')`);
+    assert.match(await testo('#pan-altro .avviso'), /1 utente non ha ancora il PIN/);
+    await vai('#/utenti');
+    await attendi(`!!document.querySelector('[aria-label="Imposta il PIN di Gipo"]')`);
+    await clic('[aria-label="Imposta il PIN di Gipo"]');
+    await attendi(`document.querySelector('#dlg-pin').open`);
+    assert.equal(await testo('#dlg-pin-titolo'), 'PIN di Gipo');
+    await imposta('#dlg-pin [name=pin]', '135790');
+    await clic('#dlg-pin button[value=ok]');
+    await attendi(`document.querySelector('#dlg-invito').open`);
+    assert.equal(await testo('#dlg-invito-titolo'), 'Gipo può entrare');
+    assert.match(await testo('#dlg-invito [data-campo=testo]'), /Safari[\s\S]*PIN: 135790/);
+    await clic('#dlg-invito button[value=chiudi]');
+    await attendi(`!document.querySelector('.badge.senza-pin')`);
+    assert.equal(await login('Gipo', '135790'), true);
+    await vai('#/profilo');
   });
 
   await passo('training: tabata impostabile, solo timer di base, blocchi a scelta, timer fino alla fine', async () => {

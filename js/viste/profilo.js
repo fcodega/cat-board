@@ -110,6 +110,7 @@ export function monta(main) {
     const mieiInApertura = der.blocchi.filter((b) => b.in_apertura && b.tracciatore_id === me.id);
     const giorni = giornate(st.salite);
     const sync = dati.getSync();
+    const senzaPin = me.admin ? dati.getStato().utenti.filter((u) => u.senza_pin).length : 0;
     const pannello = (id, contenuto) => `<div role="tabpanel" id="pan-${id}" aria-labelledby="tab-${id}" class="pannello-scheda" ${scheda === id ? '' : 'hidden'}>${contenuto}</div>`;
 
     main.innerHTML = `
@@ -163,7 +164,10 @@ export function monta(main) {
           ${me.admin ? `<section class="sezione" aria-labelledby="t-admin">
             <h2 id="t-admin">Admin</h2>
             <p class="testo-tenue">Prese mappate: ${dati.getStato().prese.length}. Per promuovere un blocco a benchmark apri la sua pagina.</p>
-            <div class="riga-azioni"><a class="btn" href="#/mappa">Mappa prese</a></div>
+            ${senzaPin ? `<p class="avviso">${senzaPin === 1
+              ? '1 utente non ha ancora il PIN: non può entrare finché non glielo imposti da Utenti.'
+              : `${senzaPin} utenti non hanno ancora il PIN: non possono entrare finché non glielo imposti da Utenti.`}</p>` : ''}
+            <div class="riga-azioni"><a class="btn" href="#/utenti">Utenti</a><a class="btn" href="#/mappa">Mappa prese</a></div>
           </section>` : ''}
           <section class="sezione" aria-labelledby="t-dati">
             <h2 id="t-dati">Dati</h2>

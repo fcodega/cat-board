@@ -1,5 +1,5 @@
 /** Piccoli aiuti per il DOM: escape, date, toast, dialog, intestazione. */
-import { GRADI } from './logica.js';
+import { GRADI, fasciaGrado } from './logica.js';
 
 export const $ = (sel, radice = document) => radice.querySelector(sel);
 export const $$ = (sel, radice = document) => [...radice.querySelectorAll(sel)];
@@ -212,14 +212,10 @@ function festaBenchmark(pezzo, { flash, ridotto }) {
   return animazioni;
 }
 
+/** Classe del colore del grado (vedi fasciaGrado e .grado.g-* in app.css). */
 export function classeGrado(g) {
-  const i = GRADI.indexOf(g);
-  if (i < 0) return '';
-  if (i < 4) return 'g1';   // 4 – 5+
-  if (i < 8) return 'g2';   // 6A – 6B+
-  if (i < 12) return 'g3';  // 6C – 7A+
-  if (i < 16) return 'g4';  // 7B – 7C+
-  return 'g5';              // 8A – 8C
+  const fascia = fasciaGrado(g);
+  return fascia ? `g-${fascia}` : '';
 }
 
 export function opzioniGradi(etichettaVuota) {

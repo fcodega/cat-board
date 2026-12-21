@@ -19,6 +19,17 @@ export const MAX_NOTA_SALITA = 300;
 
 export const indiceGrado = (g) => GRADI.indexOf(g);
 
+/** Colore della fascia di un grado ('' se il grado manca): bianco fino a 6A, poi verde, giallo, rosso, nero. */
+export function fasciaGrado(g) {
+  const i = indiceGrado(g);
+  if (i < 0) return '';
+  if (i <= indiceGrado('6A')) return 'bianco';
+  if (i <= indiceGrado('6B+')) return 'verde';
+  if (i <= indiceGrado('7A+')) return 'giallo';
+  if (i <= indiceGrado('7C')) return 'rosso';
+  return 'nero';
+}
+
 /** ID corto e casuale con prefisso alfabetico (lo Sheet non lo scambia per un numero). */
 export function nuovoId(prefisso) {
   const alfabeto = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -75,6 +86,41 @@ export function erroriPrese(prese) {
 
 /** Dalla versione 1.2.0 il server accetta blocchi senza nome e senza grado (da decidere dopo). */
 export const VERSIONE_NOME_GRADO_FACOLTATIVI = '1.2.0';
+/** Dalla versione 1.3.0 l'admin crea gli utenti e cambia i PIN dall'app. */
+export const VERSIONE_GESTIONE_UTENTI = '1.3.0';
+
+/* ---------- Utenti (le stesse regole del server) ---------- */
+
+export const MAX_NOME_UTENTE = 30;
+export const nomeUtentePulito = (nome) => String(nome || '').trim().replace(/\s+/g, ' ');
+
+export function erroriPin(pin) {
+  return /^\d{4,6}$/.test(String(pin || '').trim()) ? [] : ['Il PIN deve avere da 4 a 6 cifre.'];
+}
+
+export function erroriNuovoUtente({ nome, pin }, utenti) {
+  const n = nomeUtentePulito(nome);
+  const errori = [];
+  if (!n) errori.push('Scrivi il nome.');
+  else if (n.length > MAX_NOME_UTENTE) errori.push(`Il nome può avere al massimo ${MAX_NOME_UTENTE} caratteri.`);
+  else if (utenti.some((u) => u.nome.toLowerCase() === n.toLowerCase())) errori.push(`Esiste già un utente "${n}".`);
+  return [...errori, ...erroriPin(pin)];
+}
+
+/** Messaggio da mandare a chi riceve l'accesso (nuovo) o un PIN nuovo: link, come installare, nome e PIN. */
+export function testoInvito({ nome, pin, url, nuovo = true }) {
+  const accesso = `Entra con:\nNome: ${nome}\nPIN: ${pin}`;
+  if (!nuovo) return `Ciao ${nome}! Il tuo PIN di Cat Climbing è cambiato. ${accesso}\n\n${url}`;
+  return `Ciao ${nome}! 🐱 Ti ho dato l'accesso a Cat Climbing, l'app del pannello: ci trovi i blocchi, segni le salite e vedi come migliori.
+
+Installala dal link qui sotto:
+• iPhone: aprilo con Safari → Condividi → Aggiungi alla schermata Home
+• Android: aprilo con Chrome → ⋮ in alto a destra → Installa app
+
+${url}
+
+Poi apri Cat Climbing dall'icona del gatto. ${accesso}`;
+}
 
 /** true se la versione v (es. "1.10.0") è almeno min. Versione mancante = server vecchio. */
 export function versioneAlmeno(v, min) {
