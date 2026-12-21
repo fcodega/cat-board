@@ -732,6 +732,12 @@ html:active-view-transition-type(indietro)::view-transition-new(vista) { animati
 }
 .num-round { color: var(--tenue); font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
 .testo-tenue.piccolo { font-size: .8rem; }
+.interruttore { justify-content: space-between; padding: 6px 12px; background: var(--sup); border-radius: 12px; }
+.interruttore span { display: grid; gap: 2px; }
+.interruttore input { flex: none; margin: 0; }
+/* l'interruttore nativo di Safari ha già la sua misura: i 24px valgono solo per la casella */
+.interruttore.nativo input { width: auto; height: auto; }
+.interruttore input:focus-visible { outline: 3px solid var(--accento); outline-offset: 3px; }
 
 /* Timer a tutto schermo */
 dialog.dlg-timer {
@@ -758,4 +764,11 @@ dialog.dlg-timer {
 .timer-pannello { position: relative; flex: 1 1 auto; min-height: 120px; border-radius: 14px; overflow: hidden; background: #05070a; }
 .timer-pannello > div { position: absolute; inset: 0; }
 .timer-pannello[hidden] { display: none; }
+/* Solo timer (senza blocchi): le cifre riempiono lo spazio e si leggono da lontano */
+.timer.solo .timer-tempo {
+  flex: 1 1 auto; display: grid; place-content: center;
+  font-size: clamp(6rem, min(30vw, 38dvh), 20rem);
+}
+.timer.solo .timer-blocco { display: none; }
+.timer.solo .timer-fase { font-size: 2rem; }
 .timer-azioni { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

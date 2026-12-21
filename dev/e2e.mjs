@@ -422,28 +422,49 @@ try {
     await clic('#tab-riepilogo');
   });
 
-  await passo('training: tabata impostabile, blocchi proposti, timer fino alla fine', async () => {
+  await passo('training: tabata impostabile, solo timer di base, blocchi a scelta, timer fino alla fine', async () => {
     await vai('#/training');
     await attendi(`document.querySelectorAll('.campo-num').length === 4`);
     assert.equal(await p.valuta(`document.querySelector('#barra-tab a[aria-current=page]').dataset.tab`), 'training');
-    assert.ok(await conta('.proposti li') >= 1, 'blocchi proposti');
+    assert.equal(await p.valuta(`document.querySelector('#tb-blocchi').checked`), false, 'di base niente blocchi');
+    assert.equal(await conta('.proposti li'), 0, 'nessun blocco proposto finché l\'interruttore è spento');
     assert.match(await testo('#durata'), /4:00/, 'di base 20"/10" × 8 + 10" di preparazione');
     await clic('[data-passo="round:1"]');
     assert.equal(await p.valuta(`document.querySelector('#tb-round').value`), '9');
     for (const [k, v] of [['lavoro', '5'], ['riposo', '0'], ['round', '2'], ['preparazione', '0']]) await imposta(`#tb-${k}`, v);
     assert.match(await testo('#durata'), /0:10/);
     assert.equal(await p.valuta(`JSON.parse(localStorage.getItem('cb.training')).lavoro`), 5, 'impostazioni ricordate');
+    await scatta('10c-training');
+
+    // Solo timer. navigator.audioSession c'è solo su Safari: qui lo si simula per vedere che lo usa
+    await p.valuta(`Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' }, configurable: true }); true`);
+    await clic('[data-azione=inizia]');
+    await attendi(`document.querySelector('#dlg-timer').open && document.querySelector('.timer').dataset.fase === 'lavoro'`, { messaggio: 'timer partito' });
+    assert.equal(await p.valuta(`navigator.audioSession.type`), 'playback', 'bip anche col silenzioso');
+    assert.ok(await p.valuta(`document.querySelector('.timer').classList.contains('solo') && document.querySelector('.timer-pannello').hidden`), 'solo il timer, senza foto');
+    await scatta('10d-timer-solo');
+    await clic('[data-timer=stop]');
+    await attendi(`!document.querySelector('#dlg-timer').open`);
+    // l'evento "close" del dialog arriva un attimo dopo che "open" è diventato falso
+    await attendi(`navigator.audioSession.type === 'auto'`, { timeout: 2000, messaggio: 'audio liberato alla chiusura' });
+
+    // Con i blocchi
+    await clic('#tb-blocchi');
+    await attendi(`document.querySelectorAll('.proposti li').length >= 1`, { messaggio: 'blocchi proposti' });
+    assert.equal(await p.valuta(`localStorage.getItem('cb.training.blocchi')`), '1', 'scelta ricordata');
+    assert.equal(await p.valuta(`document.activeElement.id`), 'tb-blocchi', 'il punto resta sull\'interruttore');
+    await scatta('10e-training-blocchi');
     await clic('[data-azione=inizia]');
     await attendi(`document.querySelector('#dlg-timer').open && document.querySelector('.timer').dataset.fase === 'lavoro'`, { messaggio: 'timer partito' });
     assert.match(await testo('.timer-round'), /Round 1 di 2/);
-    assert.ok(await p.valuta(`!document.querySelector('.timer-pannello').hidden && document.querySelectorAll('#timer-pannello .g-anelli circle').length > 0`), 'prese del blocco nel timer');
-    await scatta('10c-timer');
+    assert.ok(await p.valuta(`!document.querySelector('.timer').classList.contains('solo') && !document.querySelector('.timer-pannello').hidden && document.querySelectorAll('#timer-pannello .g-anelli circle').length > 0`), 'prese del blocco nel timer');
+    await scatta('10f-timer-blocchi');
     await attendi(`document.querySelector('.timer').dataset.fase === 'fine'`, { timeout: 15000, messaggio: 'training finito' });
     await attendi(`!!document.querySelector('.festa')`, { timeout: 1500 });
     await clic('[data-timer=stop]');
     await attendi(`!document.querySelector('#dlg-timer').open`);
     // rimette le impostazioni di base per non influenzare altro
-    await p.valuta(`localStorage.removeItem('cb.training'); true`);
+    await p.valuta(`localStorage.removeItem('cb.training'); localStorage.removeItem('cb.training.blocchi'); delete navigator.audioSession; true`);
   });
 
   await passo('permessi lato interfaccia per un utente normale', async () => {
@@ -532,10 +553,15 @@ try {
     await attendi(`navigator.serviceWorker.controller !== null`, { timeout: 10000, messaggio: 'service worker attivo' });
     // la pagina può ricaricarsi da sola se il service worker trova file nuovi: si aspetta il modulo pronto
     await pausa(1500);
-    await attendi(`!!window.__catAvviata && !!document.querySelector('#login-nome')`, { timeout: 10000, messaggio: 'pagina di accesso pronta' });
-    await imposta('#login-nome', 'Giulia');
-    await imposta('#login-pin', '2222');
-    await clic('#login-invia');
+    // Il passo prima toglie la sessione da localStorage alle spalle dell'app: se nel frattempo finisce
+    // una sincronizzazione, l'app la riscrive dalla memoria e qui si riparte già dentro. Va bene uguale.
+    await attendi(`!!window.__catAvviata && (!!document.querySelector('#login-nome') || document.querySelectorAll('.lista-blocchi .voce').length === 6)`,
+      { timeout: 10000, messaggio: 'app pronta (accesso o lista)' });
+    if (await p.valuta(`!!document.querySelector('#login-nome')`)) {
+      await imposta('#login-nome', 'Giulia');
+      await imposta('#login-pin', '2222');
+      await clic('#login-invia');
+    }
     await attendi(`document.querySelectorAll('.lista-blocchi .voce').length === 6`);
     await vai('#/blocco/bdemo2');
     await attendi(`document.querySelector('.pannello-stage img')?.naturalWidth > 0`);

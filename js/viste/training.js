@@ -1,8 +1,9 @@
 /**
- * Training: tabata impostabile (lavoro, riposo, round, preparazione) con i blocchi proposti
- * in automatico in base al livello. Il timer gira a tutto schermo in un <dialog>, mostra la foto
- * con le prese del blocco del round, suona negli ultimi 3 secondi e a ogni cambio di fase e
- * tiene lo schermo acceso (Screen Wake Lock, dove c'è).
+ * Training: tabata impostabile (lavoro, riposo, round, preparazione). Il timer gira a tutto
+ * schermo in un <dialog>, suona negli ultimi 3 secondi e a ogni cambio di fase (anche col telefono
+ * in silenzioso) e tiene lo schermo acceso (Screen Wake Lock, dove c'è).
+ * A scelta (interruttore, spento di base) propone un blocco per round in base al livello e il
+ * timer mostra la foto con le prese del blocco del round.
  */
 import * as dati from '../dati.js';
 import { Pannello } from '../pannello.js';
@@ -15,6 +16,9 @@ import {
 
 const CONFIG = self.CATBOARD_CONFIG;
 const K_IMPOSTAZIONI = 'cb.training';
+const K_CON_BLOCCHI = 'cb.training.blocchi'; // '1' = mostra un blocco per round nel timer
+// Interruttore nativo (input switch) solo su Safari; altrove resta una casella normale
+const SWITCH_NATIVO = 'switch' in HTMLInputElement.prototype;
 const CAMPI = [
   ['lavoro', 'Lavoro', 'secondi', 5],
   ['riposo', 'Riposo', 'secondi', 5],
@@ -40,6 +44,12 @@ function leggiImpostazioni() {
 function salvaImpostazioni(imp) {
   try { localStorage.setItem(K_IMPOSTAZIONI, JSON.stringify(imp)); } catch (e) { /* niente */ }
 }
+function leggiConBlocchi() {
+  try { return localStorage.getItem(K_CON_BLOCCHI) === '1'; } catch (e) { return false; }
+}
+function salvaConBlocchi(si) {
+  try { localStorage.setItem(K_CON_BLOCCHI, si ? '1' : '0'); } catch (e) { /* niente */ }
+}
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export function monta(main) {
@@ -63,7 +73,8 @@ export function monta(main) {
 
   function render() {
     if (!dati.getMe()) return;
-    const p = dati.haDati() ? proposta() : { blocchi: [], riferimento: null };
+    const conBlocchi = leggiConBlocchi();
+    const p = conBlocchi && dati.haDati() ? proposta() : { blocchi: [], riferimento: null };
     const durata = durataTabata(imp);
     main.innerHTML = `
       <div class="training">
@@ -88,10 +99,15 @@ export function monta(main) {
 
         <section class="sezione" aria-labelledby="t-proposti">
           <div class="riga-titolo">
-            <h2 id="t-proposti">Blocchi proposti</h2>
+            <h2 id="t-proposti">Blocchi</h2>
             ${p.blocchi.length ? `<button type="button" class="btn" data-azione="altri">${ICONE.aggiorna}<span>Altri</span></button>` : ''}
           </div>
-          ${p.blocchi.length ? `
+          <label class="spunta interruttore${SWITCH_NATIVO ? ' nativo' : ''}">
+            <span>Mostra un blocco per round nel timer
+              <small>Con la foto e le prese. Spento: vedi solo il timer.</small></span>
+            <input id="tb-blocchi" type="checkbox" switch${conBlocchi ? ' checked' : ''}>
+          </label>
+          ${!conBlocchi ? '' : p.blocchi.length ? `
             <p class="testo-tenue">Intorno a due gradi sotto il tuo massimo${p.riferimento ? ` (${esc(p.riferimento)})` : ''}, così tieni il ritmo.
               ${imp.round > p.blocchi.length ? 'Si ripetono a giro, un blocco per round.' : 'Uno per round.'}</p>
             <ol class="proposti">${p.blocchi.map((b, i) => `<li><a href="#/blocco/${esc(b.id)}">
@@ -102,7 +118,7 @@ export function monta(main) {
         </section>
 
         <button type="button" class="btn primario grande" data-azione="inizia">▶ Inizia</button>
-        <p class="testo-tenue piccolo">I bip si sentono se il telefono non è in silenzioso. Lo schermo resta acceso durante il training.</p>
+        <p class="testo-tenue piccolo">I bip suonano anche col telefono in silenzioso: il volume è quello dei tasti laterali. Lo schermo resta acceso durante il training.</p>
       </div>`;
   }
 
@@ -137,10 +153,15 @@ export function monta(main) {
     const az = e.target.closest('[data-azione]');
     if (!az) return;
     if (az.dataset.azione === 'altri') { propostaIds = null; render(); }
-    if (az.dataset.azione === 'inizia') avviaTimer(imp, proposta().blocchi);
+    if (az.dataset.azione === 'inizia') avviaTimer(imp, leggiConBlocchi() && dati.haDati() ? proposta().blocchi : []);
   });
   main.addEventListener('change', (e) => {
     if (e.target.matches('.campo-num input')) imposta({ [e.target.name]: e.target.value });
+    if (e.target.id === 'tb-blocchi') {
+      salvaConBlocchi(e.target.checked);
+      render();
+      $('#tb-blocchi', main)?.focus(); // il ridisegno non deve far perdere il punto a chi usa la tastiera
+    }
   });
 
   render();
@@ -154,25 +175,51 @@ export function monta(main) {
 
 /* ---------- Timer a tutto schermo ---------- */
 
+/*
+ * Bip: onda quadra a volume quasi pieno e costante (non sfumato), tra 1 e 2 kHz, dove l'altoparlante
+ * del telefono rende di più. Misurati in Edge con un filtro che imita l'altoparlante: da 15 a 31 dB
+ * sopra i bip di prima (sinusoidi sfumate, quella del riposo a 440 Hz si sentiva appena). Picco 0,8: niente
+ * distorsione, purché due bip non si sovrappongano (vedi tick).
+ */
+const VOLUME = 0.85;
+const BIP = {
+  conto: [1500, 0.15], // 3, 2, 1
+  lavoro: [2000, 0.5],
+  riposo: [1000, 0.5],
+};
 let audio = null;
 function preparaAudio() {
+  // iPhone: col tipo "playback" i suoni partono anche con l'interruttore del silenzioso (iOS 16.4+).
+  // Va impostato prima di far partire l'audio.
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* niente */ }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   try {
     audio = audio || new AC();
-    if (audio.state === 'suspended') audio.resume();
+    riprendiAudio();
   } catch (e) { audio = null; }
 }
-function bip(freq, durata = 0.12, volume = 0.35) {
+// iOS sospende l'audio se l'app va in secondo piano o arriva una chiamata ("interrupted")
+function riprendiAudio() {
+  if (audio && audio.state !== 'running') audio.resume().catch(() => {});
+}
+function chiudiAudio() {
+  try { if (audio && audio.state === 'running') audio.suspend().catch(() => {}); } catch (e) { /* niente */ }
+  try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) { /* niente */ }
+}
+function bip([freq, durata]) {
   if (!audio) return;
   try {
-    const t = audio.currentTime;
+    const t = audio.currentTime + 0.005;
     const osc = audio.createOscillator();
     const g = audio.createGain();
-    osc.type = 'sine';
+    osc.type = 'square';
     osc.frequency.value = freq;
-    g.gain.setValueAtTime(volume, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + durata);
+    // attacco e rilascio di pochi millisecondi: niente "clic", il resto a volume pieno
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(VOLUME, t + 0.005);
+    g.gain.setValueAtTime(VOLUME, t + durata - 0.03);
+    g.gain.linearRampToValueAtTime(0, t + durata);
     osc.connect(g).connect(audio.destination);
     osc.start(t);
     osc.stop(t + durata + 0.02);
@@ -197,6 +244,7 @@ function avviaTimer(imp, blocchi) {
     pannello.setPrese(stato.prese);
   }
   contPannello.parentElement.hidden = !blocchi.length;
+  box.classList.toggle('solo', !blocchi.length); // solo il timer, a cifre più grandi
 
   let inizio = performance.now();
   let pausaDa = null;
@@ -213,7 +261,11 @@ function avviaTimer(imp, blocchi) {
     try { if (sveglia) sveglia.release(); } catch (e) { /* niente */ }
     sveglia = null;
   }
-  const alRitorno = () => { if (document.visibilityState === 'visible' && !finito && !pausaDa) tieniAcceso(); };
+  const alRitorno = () => {
+    if (document.visibilityState !== 'visible' || finito) return;
+    riprendiAudio();
+    if (!pausaDa) tieniAcceso();
+  };
 
   function mostraBlocco(f) {
     const r = f.tipo === 'riposo' ? f.round + 1 : f.round;
@@ -230,7 +282,7 @@ function avviaTimer(imp, blocchi) {
     el('round').textContent = f.round ? `Round ${f.round} di ${imp.round}` : `${imp.round} round`;
     el('annuncio').textContent = `${NOMI_FASE[f.tipo]}${f.round ? `, round ${f.round} di ${imp.round}` : ''}`;
     mostraBlocco(f);
-    if (f.tipo === 'lavoro') { bip(990, 0.4); navigator.vibrate?.(250); } else if (f.tipo === 'riposo') { bip(440, 0.4); navigator.vibrate?.([100, 80, 100]); }
+    if (f.tipo === 'lavoro') { bip(BIP.lavoro); navigator.vibrate?.(250); } else if (f.tipo === 'riposo') { bip(BIP.riposo); navigator.vibrate?.([100, 80, 100]); }
   }
 
   function fine() {
@@ -246,7 +298,7 @@ function avviaTimer(imp, blocchi) {
     el('blocco').textContent = '';
     $('[data-timer=pausa]', dlg).hidden = true;
     $('[data-timer=stop]', dlg).textContent = 'Chiudi';
-    bip(880, 0.15); setTimeout(() => bip(880, 0.15), 220); setTimeout(() => bip(1320, 0.5), 440);
+    bip(BIP.conto); setTimeout(() => bip(BIP.conto), 220); setTimeout(() => bip([BIP.lavoro[0], 0.6]), 440);
     navigator.vibrate?.([200, 100, 200, 100, 400]);
     festeggia();
   }
@@ -259,12 +311,15 @@ function avviaTimer(imp, blocchi) {
     for (; i < fasi.length && t >= prima + fasi[i].durata; i++) prima += fasi[i].durata;
     if (i >= fasi.length) { fine(); return; }
     const f = fasi[i];
-    if (i !== indice) { indice = i; ultimoSecondo = null; cambiaFase(f); }
+    const nuova = i !== indice;
+    if (nuova) { indice = i; ultimoSecondo = null; cambiaFase(f); }
     const resto = Math.max(1, Math.ceil(prima + f.durata - t));
     if (resto !== ultimoSecondo) {
       ultimoSecondo = resto;
       el('tempo').textContent = mmss(resto);
-      if (resto <= 3) bip(660, 0.09, 0.25);
+      // in una fase di 3 secondi o meno il bip del cambio fase vale già come "3": due insieme distorcono
+      const haGiaSuonato = nuova && f.tipo !== 'preparazione';
+      if (resto <= 3 && !haGiaSuonato) bip(BIP.conto);
     }
     el('avanzamento').style.width = `${Math.min(100, ((t - prima) / f.durata) * 100)}%`;
   }
@@ -276,6 +331,7 @@ function avviaTimer(imp, blocchi) {
       pausaDa = null;
       btn.textContent = 'Pausa';
       box.classList.remove('in-pausa');
+      riprendiAudio(); // il tocco su "Riprendi" permette a iOS di ripartire se l'aveva sospeso
       tieniAcceso();
     } else {
       pausaDa = performance.now();
@@ -295,6 +351,7 @@ function avviaTimer(imp, blocchi) {
     finito = true;
     clearInterval(intervallo);
     lasciaSpegnere();
+    chiudiAudio(); // libera l'audio: la musica di altre app può ripartire
     document.removeEventListener('visibilitychange', alRitorno);
     dlg.removeEventListener('click', alClick);
     if (pannello) pannello.distruggi();
