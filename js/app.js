@@ -153,6 +153,21 @@ if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('n
   });
 }
 
+// iPhone, app aperta dalla Home: iOS fa finire la pagina sopra il fondo dello schermo (la accorcia
+// dell'altezza della zona dell'orologio) e sotto resta una fascia fuori pagina, che contiene già la
+// linea per tornare alla Home. Allora la barra in basso non deve lasciarle spazio anche dentro la
+// pagina (vedi --sotto in app.css). Se un giorno iOS allunga la pagina fino in fondo, la fascia
+// sparisce e torna tutto come prima. navigator.standalone esiste solo su iPhone/iPad.
+function segnaFasciaSotto() {
+  const orizzontale = matchMedia('(orientation: landscape)').matches;
+  const altezzaSchermo = orizzontale ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+  const fascia = navigator.standalone === true ? altezzaSchermo - window.innerHeight : 0;
+  // oltre 80 punti non è la fascia ma, per esempio, la tastiera aperta
+  document.documentElement.classList.toggle('fascia-sotto', fascia >= 20 && fascia <= 80);
+}
+segnaFasciaSotto();
+window.addEventListener('resize', segnaFasciaSotto);
+
 dati.avvia();
 naviga();
 aggiornaIndicatore();

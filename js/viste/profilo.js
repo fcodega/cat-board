@@ -178,7 +178,7 @@ export function monta(main) {
             <p class="testo-tenue info-tecniche">Info tecniche: schermo ${screen.width}×${screen.height} ·
               pagina ${document.documentElement.clientWidth}×${document.documentElement.clientHeight} ·
               app ${Math.round(document.body.getBoundingClientRect().height)} ·
-              ${navigator.standalone === true ? 'aperta dalla Home' : 'nel browser'} · server ${esc(dati.getStato().versione || '?')}</p>
+              ${navigator.standalone === true ? 'aperta dalla Home' : 'nel browser'}${document.documentElement.classList.contains('fascia-sotto') ? ' (fascia sotto)' : ''} · server ${esc(dati.getStato().versione || '?')}</p>
           </section>
           ${MOCK ? `<section class="sezione" aria-labelledby="t-demo">
             <h2 id="t-demo">Strumenti demo</h2>

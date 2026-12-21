@@ -506,6 +506,23 @@ try {
     assert.deepEqual(errori, []);
   });
 
+  await passo('iPhone dalla Home: con la fascia fuori pagina la barra in basso non le lascia altro spazio', async () => {
+    p = await browser.nuovaPagina();
+    // Come un iPhone 13 con l'app aperta dalla Home: schermo alto 844 punti, pagina solo 797
+    const metriche = (altezza) => p.cmd('Emulation.setDeviceMetricsOverride', {
+      width: 390, height: altezza, deviceScaleFactor: 2, mobile: true, screenWidth: 390, screenHeight: 844,
+    });
+    await metriche(797);
+    await p.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });` });
+    await p.vai(`${BASE}/?mock&nosw#/login`);
+    await attendi(`!!window.__catAvviata`);
+    assert.ok(await p.valuta(`document.documentElement.classList.contains('fascia-sotto')`), 'fascia sotto la pagina riconosciuta');
+    assert.equal(await p.valuta(`getComputedStyle(document.documentElement).getPropertyValue('--sotto').trim()`), '0px');
+    // Se iOS un giorno allunga la pagina fino in fondo: niente fascia, torna lo spazio per la linea
+    await metriche(844);
+    await attendi(`!document.documentElement.classList.contains('fascia-sotto')`, { messaggio: 'pagina intera: niente fascia' });
+  });
+
   // --- Service worker: dopo la prima visita l'app si apre anche offline ---
   await nuovaPaginaTelefono();
   await passo('service worker: una versione nuova si applica da sola all\'apertura', async () => {

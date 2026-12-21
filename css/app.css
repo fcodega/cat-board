@@ -24,6 +24,10 @@
 
 * { box-sizing: border-box; }
 html { height: 100%; -webkit-text-size-adjust: 100%; background: var(--barra); }
+/* Spazio da lasciare in fondo per la linea dell'iPhone. Con la fascia fuori pagina (vedi
+   segnaFasciaSotto in app.js) la linea sta già lì sotto: dentro la pagina non serve. */
+:root { --sotto: env(safe-area-inset-bottom, 0px); }
+:root.fascia-sotto { --sotto: 0px; }
 body {
   margin: 0;
   position: fixed;
@@ -142,7 +146,7 @@ main.piena { overflow: hidden; display: flex; flex-direction: column; }
   background: var(--barra);
   border-top: 1px solid var(--bordo);
   /* sotto le icone solo quanto serve a stare sopra la linea dell'iPhone, non tutta la zona sicura */
-  padding: 0 env(safe-area-inset-right, 0px) max(4px, calc(env(safe-area-inset-bottom, 0px) - 14px)) env(safe-area-inset-left, 0px);
+  padding: 0 env(safe-area-inset-right, 0px) max(4px, calc(var(--sotto) - 14px)) env(safe-area-inset-left, 0px);
   z-index: 5;
 }
 .barra-tab a {
@@ -233,7 +237,7 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
-dialog form { padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
+dialog form { padding: 20px 20px calc(20px + var(--sotto)); }
 dialog h1 { margin: 0; font-size: 1.2rem; }
 .dlg-testo { margin: 0; color: var(--tenue); }
 .dlg-testo.piccolo { font-size: .85rem; }
@@ -747,7 +751,7 @@ dialog.dlg-timer {
 .timer {
   --tinta: var(--sup-2);
   box-sizing: border-box; height: 100%; display: flex; flex-direction: column; gap: 10px;
-  padding: calc(env(safe-area-inset-top, 0px) + 16px) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(16px, env(safe-area-inset-left, 0px));
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) max(16px, env(safe-area-inset-right, 0px)) calc(var(--sotto) + 16px) max(16px, env(safe-area-inset-left, 0px));
   background: linear-gradient(var(--tinta), var(--bg) 70%);
 }
 .timer[data-fase="lavoro"] { --tinta: rgba(217, 134, 24, .45); }
