@@ -104,6 +104,8 @@ try {
     await imposta('#cerca', '');
     await clic('#btn-filtri');
     await attendi(`document.querySelector('#dlg-filtri').open`);
+    assert.equal(await p.valuta(`document.activeElement === document.querySelector('#dlg-filtri button[value=ok]')`), true,
+      'all\'apertura il focus è su Applica, non sul primo menu');
     await imposta('#dlg-filtri [name=gradoMin]', '6C');
     await imposta('#dlg-filtri [name=ordina]', 'grado-giu');
     await clic('#dlg-filtri button[value=ok]');
@@ -258,6 +260,9 @@ try {
     await clic('[data-azione=salita]');
     await attendi(`document.querySelector('#dlg-salita').open`);
     assert.equal(await p.valuta(`document.querySelector('#dlg-salita [name=data]').value.length`), 10);
+    // Il focus non va sulla data: su iPhone aprirebbe subito il calendario sopra la spunta Flash
+    assert.equal(await p.valuta(`document.activeElement === document.querySelector('#dlg-salita button[value=ok]')`), true,
+      'all\'apertura il focus è su Salva salita');
     assert.equal(await p.valuta(`document.querySelector('#dlg-salita [name=grado_proposto]').value`), '6B', 'grado proposto = quello del blocco');
     await p.valuta(`document.querySelector('#dlg-salita [name=flash]').checked = true`);
     await imposta('#dlg-salita [name=grado_proposto]', '6B+');

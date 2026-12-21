@@ -142,7 +142,9 @@
       </label>
       <p class="errori" role="alert"></p>
       <div class="azioni-dlg">
-        <button value="ok" class="btn primario">Salva salita</button>
+        <!-- autofocus qui: senza, aprendo il dialog il focus va sulla data e su iPhone si apre
+             subito il calendario, che copre la spunta Flash -->
+        <button value="ok" class="btn primario" autofocus>Salva salita</button>
         <button value="annulla" class="btn" formnovalidate>Annulla</button>
       </div>
     </form>
@@ -186,7 +188,8 @@
         <select name="ordina"></select>
       </label>
       <div class="azioni-dlg">
-        <button value="ok" class="btn primario">Applica</button>
+        <!-- autofocus qui, non sul primo menu: su iPhone si aprirebbe la ruota dei gradi -->
+        <button value="ok" class="btn primario" autofocus>Applica</button>
         <button value="azzera" class="btn" formnovalidate>Azzera filtri</button>
       </div>
     </form>
