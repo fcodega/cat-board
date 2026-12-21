@@ -227,6 +227,36 @@ export function monta(main, [idIniziale]) {
     toast(messaggio, { tipo: 'ok' });
   }
 
+  /**
+   * Concludere un progetto = dargli nome e grado e toglierlo dai 🚧 Progetti, in un passo solo.
+   * Il grado parte da quello del tracciatore o, se manca, da quello proposto da chi l'ha salito.
+   */
+  async function concludi(b) {
+    // Prese non più mappate: il server rifiuterebbe il blocco, vanno sistemate nell'editor
+    if (b.preseMancanti) {
+      toast('Alcune prese non sono più sulla mappa: sistemale, poi togli la spunta «progetto».', { durata: 5000 });
+      location.hash = `#/modifica/${b.id}`;
+      return;
+    }
+    const dlg = $('#dlg-concludi');
+    const proposto = b.gradoProposto;
+    const nota = dlg.querySelector('[data-campo=proposto]');
+    nota.hidden = !proposto || !!b.grado;
+    nota.textContent = proposto ? `Grado proposto da chi l'ha salito: ${proposto.grado} (${proposto.n} ${proposto.n === 1 ? 'voto' : 'voti'}).` : '';
+    const { azione, valori } = await apriModulo(dlg, {
+      valori: { nome: b.nome || '', grado: b.grado || (proposto && proposto.grado) || '' },
+      valida: (v) => [
+        ...(v.nome.trim() ? [] : ['Scrivi il nome.']),
+        ...(v.grado ? [] : ['Scegli il grado.']),
+      ],
+    });
+    if (azione !== 'ok') return;
+    dati.esegui('updateBlock', {
+      blocco: { id: b.id, nome: valori.nome.trim(), grado: valori.grado, note: b.note || '', prese: b.prese, in_apertura: false },
+    });
+    toast('Progetto concluso: ora è tra i blocchi.', { tipo: 'ok' });
+  }
+
   info.addEventListener('click', async (e) => {
     const el = e.target.closest('[data-azione]');
     if (!el) return;
@@ -253,16 +283,7 @@ export function monta(main, [idIniziale]) {
         toast(b.progetto ? 'Tolto dai tuoi obiettivi' : 'Aggiunto ai tuoi obiettivi', { durata: 2000 });
         break;
       case 'concludi':
-        // Un blocco concluso ha nome e grado: se mancano si completano da Modifica
-        if (!b.nome || !b.grado) {
-          toast('Per concluderlo dagli un nome e un grado, poi togli la spunta «progetto».', { durata: 4500 });
-          location.hash = `#/modifica/${b.id}`;
-          break;
-        }
-        dati.esegui('updateBlock', {
-          blocco: { id: b.id, nome: b.nome, grado: b.grado, note: b.note || '', prese: b.prese, in_apertura: false },
-        });
-        toast('Progetto concluso: ora è tra i blocchi.', { tipo: 'ok' });
+        concludi(b);
         break;
       case 'salita':
         segnaSalita(b);

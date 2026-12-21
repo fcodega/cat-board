@@ -186,7 +186,8 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
 - **🚧 Progetti** (blocchi in via di apertura): un blocco senza nome o senza grado, oppure con la spunta
   *"È un progetto in via di apertura"*, sta nella sezione **🚧 Progetti** della lista e non tra i blocchi normali.
   Si può comunque provare e segnare come salito. Quando hai deciso tutto, dalla sua pagina premi
-  **Concludi il progetto** (servono nome e grado) e passa tra i blocchi.
+  **Concludi il progetto**: si apre una finestrella con nome e grado (se il grado manca parte da quello
+  proposto da chi l'ha salito), premi **Concludi** e passa tra i blocchi.
 - **Scorrere tra i blocchi**: nella pagina di un blocco fai **swipe a sinistra/destra** (sulla foto non ingrandita
   o sulla parte sotto) per passare al successivo/precedente, nello stesso ordine e con gli stessi filtri della lista.
   In alto ci sono anche le frecce **‹ 3/12 ›** (e da computer i tasti freccia). Il tasto indietro riporta alla lista.

@@ -357,23 +357,54 @@ try {
     await attendi(`!!document.querySelector('.lista-blocchi a[href="#/blocco/${id}"]')`, { messaggio: 'sta tra i progetti' });
     await scatta('07c-sezione-progetti');
     await clic('[data-stato=tutti]');
-    // Concluderlo: senza nome e grado si passa da Modifica
-    await vai(`#/blocco/${id}`);
-    await attendi(`document.querySelector('[data-azione=concludi]')`);
-    await clic('[data-azione=concludi]');
-    await attendi(`location.hash === '#/modifica/${id}'`);
+    // Da Modifica: la spunta «progetto» bloccata dice cosa manca. Gli do solo il nome (resta un progetto)
+    await vai(`#/modifica/${id}`);
     await attendi(`document.querySelector('#avanti')`);
     await clic('#avanti');
     await attendi(`document.querySelector('#dlg-blocco').open`);
-    await imposta('#dlg-blocco [name=nome]', 'Concluso E2E');
+    const notaApertura = () => testo('#dlg-blocco [data-campo=nota-apertura]');
+    assert.match(await notaApertura(), /^Manca il nome e il grado: .*scrivi il nome e scegli il grado/);
+    await imposta('#dlg-blocco [name=nome]', 'Dio E2E');
+    assert.deepEqual(await spunta(), { on: true, bloccata: true });
+    assert.match(await notaApertura(), /^Manca il grado: .*scegli il grado, poi togli la spunta/);
     await imposta('#dlg-blocco [name=grado]', '5+');
     assert.deepEqual(await spunta(), { on: true, bloccata: false }, 'resta un progetto finché non si toglie la spunta');
     await clic('#dlg-blocco [name=in_apertura]');
     assert.deepEqual(await spunta(), { on: false, bloccata: false });
+    await imposta('#dlg-blocco [name=grado]', '');
+    assert.deepEqual(await spunta(), { on: true, bloccata: true }, 'senza grado torna progetto per forza');
     await clic('#dlg-blocco button[value=ok]');
-    await attendi(`location.hash === '#/blocco/${id}'`);
+    await attendi(`location.hash === '#/blocco/${id}' && document.querySelector('#titolo').textContent === 'Dio E2E'`);
+    assert.ok(await p.valuta(`!!document.querySelector('.info-testa .apertura')`), 'ancora un progetto');
+    // Lo salgo proponendo 6C+ (come Dio Geomag il 21 dicembre)
+    await clic('[data-azione=salita]');
+    await attendi(`document.querySelector('#dlg-salita').open`);
+    await imposta('#dlg-salita [name=grado_proposto]', '6C+');
+    await clic('#dlg-salita button[value=ok]');
+    await attendi(`!!document.querySelector('[data-azione=mie-salite]')`, { messaggio: 'salita segnata' });
+    // Concludi: un passo solo, col nome e col grado proposto già pronti
+    await attendi(`document.querySelector('[data-azione=concludi]')`);
+    await clic('[data-azione=concludi]');
+    await attendi(`document.querySelector('#dlg-concludi').open`);
+    assert.equal(await p.valuta(`location.hash`), `#/blocco/${id}`, 'resta sulla pagina del blocco');
+    assert.equal(await p.valuta(`document.querySelector('#dlg-concludi [name=nome]').value`), 'Dio E2E');
+    assert.equal(await p.valuta(`document.querySelector('#dlg-concludi [name=grado]').value`), '6C+', 'grado proposto da chi l\'ha salito');
+    assert.match(await testo('#dlg-concludi [data-campo=proposto]'), /6C\+ \(1 voto\)/);
+    await pausa(300);
+    await scatta('07d-concludi-progetto');
+    await imposta('#dlg-concludi [name=nome]', ' ');
+    await clic('#dlg-concludi button[value=ok]');
+    assert.equal(await testo('#dlg-concludi .errori'), 'Scrivi il nome.');
+    assert.ok(await p.valuta(`document.querySelector('#dlg-concludi').open`), 'senza nome resta aperto');
+    await imposta('#dlg-concludi [name=nome]', 'Concluso E2E');
+    await clic('#dlg-concludi button[value=ok]');
     await attendi(`!document.querySelector('.info-testa .apertura') && document.querySelector('#titolo').textContent === 'Concluso E2E'`,
       { messaggio: 'concluso: non è più in apertura' });
+    assert.equal(await testo('.info-testa .grado'), '6C+');
+    await codaVuota();
+    const riga = righe(await dbMock(), 'blocchi').find((x) => x[0] === id);
+    assert.equal(riga[2], '6C+');
+    assert.equal(String(riga[10]).toLowerCase(), 'false', 'nello Sheet non è più in apertura');
     // Pulizia: lo elimino, così i passi seguenti contano gli stessi blocchi di prima
     await clic('[data-azione=espandi]');
     await clic('[data-azione=elimina]');

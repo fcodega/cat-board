@@ -143,10 +143,17 @@ export function monta(main, [id]) {
           const aggiornaSpunta = (e) => {
             // Il tocco sulla spunta arriva prima come "input": la scelta va presa da lì, subito
             if (e && e.target === spunta && !spunta.disabled) scelta = spunta.checked;
-            const manca = !form.elements.nome.value.trim() || !form.elements.grado.value;
+            const mancaNome = !form.elements.nome.value.trim();
+            const mancaGrado = !form.elements.grado.value;
+            const manca = mancaNome || mancaGrado;
             spunta.disabled = manca;
             spunta.checked = manca || scelta;
-            form.querySelector('[data-campo=nota-apertura]').hidden = !manca || !facoltativi;
+            // Spunta bloccata: si dice perché, se no sembra rotta
+            const nota = form.querySelector('[data-campo=nota-apertura]');
+            nota.hidden = !manca || !facoltativi;
+            const cosa = mancaNome && mancaGrado ? 'il nome e il grado' : mancaNome ? 'il nome' : 'il grado';
+            const fai = [mancaNome && 'scrivi il nome', mancaGrado && 'scegli il grado'].filter(Boolean).join(' e ');
+            nota.textContent = `Manca ${cosa}: finché manca resta tra i 🚧 Progetti. Per concluderlo ${fai}, poi togli la spunta.`;
           };
           form.oninput = aggiornaSpunta;
           form.onchange = aggiornaSpunta;

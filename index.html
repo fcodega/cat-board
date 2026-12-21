@@ -108,8 +108,7 @@
         <input type="checkbox" name="in_apertura">
         <span>🚧 È un progetto in via di apertura <small class="testo-tenue">(prese, nome o grado ancora da decidere)</small></span>
       </label>
-      <p class="testo-tenue" data-campo="nota-apertura" hidden>Senza nome o grado finisce tra i 🚧 Progetti:
-        lo concludi quando hai deciso tutto.</p>
+      <p class="testo-tenue" data-campo="nota-apertura" hidden></p>
       <label>Note e descrizione
         <textarea name="note" maxlength="500" rows="3" placeholder="Facoltative: partenza seduta, regole, beta…"></textarea>
       </label>
@@ -145,6 +144,26 @@
         <!-- autofocus qui: senza, aprendo il dialog il focus va sulla data e su iPhone si apre
              subito il calendario, che copre la spunta Flash -->
         <button value="ok" class="btn primario" autofocus>Salva salita</button>
+        <button value="annulla" class="btn" formnovalidate>Annulla</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Concludi un progetto in via di apertura: basta dargli nome e grado -->
+  <dialog id="dlg-concludi" aria-labelledby="dlg-concludi-titolo">
+    <form method="dialog" class="modulo">
+      <h1 id="dlg-concludi-titolo">Concludi il progetto</h1>
+      <p class="dlg-testo">Diventa un blocco come gli altri: esce dai 🚧 Progetti.</p>
+      <label>Nome
+        <input name="nome" maxlength="60" autocomplete="off" enterkeyhint="done">
+      </label>
+      <label>Grado (scala Font)
+        <select name="grado" data-gradi="Scegli il grado…"></select>
+      </label>
+      <p class="dlg-testo piccolo" data-campo="proposto" hidden></p>
+      <p class="errori" role="alert"></p>
+      <div class="azioni-dlg">
+        <button value="ok" class="btn primario" autofocus>Concludi</button>
         <button value="annulla" class="btn" formnovalidate>Annulla</button>
       </div>
     </form>
