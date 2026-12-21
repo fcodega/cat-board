@@ -280,6 +280,48 @@ try {
     await scatta('07-blocco-salito');
   });
 
+  await passo('benchmark salito: festa più potente, col gatto incoronato', async () => {
+    // Windows con le animazioni disattivate fa dire al browser "riduci movimento": qui le voglio
+    const movimento = (value) => p.cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+    await movimento('no-preference');
+    await vai('#/blocco/bdemo3');
+    await attendi(`!!document.querySelector('[data-azione=salita]')`, { messaggio: 'Segna salita su bdemo3' });
+    await clic('[data-azione=salita]');
+    await attendi(`document.querySelector('#dlg-salita').open`);
+    await clic('#dlg-salita button[value=ok]');
+    await attendi(`!!document.querySelector('.festa.bench .festa-corona')`, { timeout: 1500, messaggio: 'festa del benchmark' });
+    assert.equal(await testo('.festa.bench .festa-gatto'), '😼');
+    assert.equal(await testo('.festa.bench .festa-scritta'), '★ Benchmark');
+    assert.ok(await conta('.festa.bench .festa-stella') >= 10, 'pioggia di stelle');
+    assert.ok(await conta('.festa.bench .festa-onda') === 2, 'onde d\'urto');
+    await pausa(250);
+    await scatta('07a2-festa-benchmark-atterra');
+    await pausa(800);
+    await scatta('07a3-festa-benchmark');
+    await attendi(`document.querySelector('.toast-area')?.textContent.includes('Benchmark salito')`, { messaggio: 'toast del benchmark' });
+    await attendi(`!document.querySelector('.festa')`, { timeout: 5000, messaggio: 'la festa sparisce da sola' });
+    // Con "riduci movimento": gatto, corona e scritta fermi che appaiono e scompaiono, niente pioggia
+    await movimento('reduce');
+    await p.valuta(`import('./js/ui.js').then((m) => { m.festeggia({ benchmark: true, flash: true }); return true; })`);
+    await attendi(`!!document.querySelector('.festa.bench .festa-corona')`, { timeout: 1500 });
+    assert.equal(await conta('.festa.bench .festa-stella'), 0);
+    assert.equal(await testo('.festa.bench .festa-scritta'), '★ Benchmark flash ⚡');
+    assert.ok(await p.valuta(`document.querySelector('.festa-scritta').getBoundingClientRect().width < innerWidth - 32`), 'la scritta sta nello schermo');
+    await pausa(700);
+    await scatta('07a4-festa-benchmark-ridotta');
+    await attendi(`!document.querySelector('.festa')`, { timeout: 4000, messaggio: 'la festa ridotta sparisce da sola' });
+    await p.cmd('Emulation.setEmulatedMedia', { features: [] });
+    // Pulizia: cancello la salita, così i passi seguenti trovano le salite di prima
+    await clic('[data-azione=mie-salite]');
+    await attendi(`!!document.querySelector('[data-azione=cancella-salita]:not([data-id=sdemo07])')`);
+    await clic('[data-azione=cancella-salita]:not([data-id=sdemo07])');
+    await attendi(`document.querySelector('#dlg-conferma').open`);
+    await clic('#dlg-conferma-ok');
+    await attendi(`!!document.querySelector('[data-azione=salita]')`, { messaggio: 'salita cancellata' });
+    await codaVuota();
+    assert.equal(righe(await dbMock(), 'salite').filter((x) => x[2] === 'bdemo3').length, 1);
+  });
+
   await passo('progetto in apertura: senza nome né grado, sezione 🚧 Progetti, poi concluso', async () => {
     await vai('#/nuovo');
     await attendi(`document.querySelectorAll('.g-libere circle').length > 90`);

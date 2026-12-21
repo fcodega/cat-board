@@ -220,8 +220,11 @@ export function monta(main, [idIniziale]) {
         grado_proposto: valori.grado_proposto, nota: valori.nota.trim(),
       },
     });
-    festeggia({ flash: valori.flash === true });
-    toast(valori.flash ? 'Flash registrato ⚡' : 'Salita registrata 💪', { tipo: 'ok' });
+    festeggia({ flash: valori.flash === true, benchmark: b.benchmark === true });
+    const messaggio = b.benchmark
+      ? (valori.flash ? '★ Benchmark in flash ⚡' : '★ Benchmark salito 💪')
+      : (valori.flash ? 'Flash registrato ⚡' : 'Salita registrata 💪');
+    toast(messaggio, { tipo: 'ok' });
   }
 
   info.addEventListener('click', async (e) => {

@@ -645,9 +645,45 @@ html:active-view-transition-type(indietro)::view-transition-new(vista) { animati
 
 /* ---------- Festa per una salita (animata da festeggia() in ui.js) ---------- */
 .festa { position: fixed; inset: 0; z-index: 50; pointer-events: none; overflow: hidden; }
-.festa-gatto, .festa-coriandolo { position: absolute; left: 50%; top: 42%; line-height: 1; opacity: 0; }
+.festa-gatto, .festa-coriandolo, .festa-corona, .festa-scritta {
+  position: absolute; left: 50%; top: 42%; line-height: 1; opacity: 0; transform: translate(-50%, -50%);
+}
 .festa-gatto { font-size: 7.5rem; filter: drop-shadow(0 10px 24px rgba(0, 0, 0, .45)); }
 .festa-coriandolo { font-size: 1.9rem; }
+/* Benchmark: gatto più grande e dorato, con la corona, la scritta, raggi e onde d'urto */
+.festa.bench { --su-corona: 5.2rem; }
+.festa.bench .festa-gatto {
+  font-size: 9.5rem; transform-origin: 50% 85%;
+  filter: drop-shadow(0 0 22px rgba(252, 211, 77, .85)) drop-shadow(0 12px 26px rgba(0, 0, 0, .5));
+}
+.festa.bench .festa-coriandolo { font-size: 2.1rem; }
+.festa-corona {
+  font-size: 4.2rem; transform: translate(-50%, calc(-50% - var(--su-corona))) rotate(-8deg);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .45));
+}
+.festa-scritta {
+  top: calc(42% + 6.8rem); padding: 9px 20px; border-radius: 999px; white-space: nowrap;
+  font-size: clamp(1.05rem, 5.6vw, 1.35rem); font-weight: 900; letter-spacing: .05em; text-transform: uppercase;
+  color: #fcd34d; background: rgba(20, 14, 0, .85); border: 2px solid #fcd34d;
+  box-shadow: 0 0 24px rgba(252, 211, 77, .55), 0 8px 20px rgba(0, 0, 0, .45);
+}
+.festa-stella { position: absolute; top: -3rem; font-size: 1.7rem; line-height: 1; opacity: 0; }
+.festa-lampo {
+  position: absolute; inset: 0; opacity: 0;
+  background: radial-gradient(circle at 50% 42%, rgba(255, 214, 102, .6), rgba(245, 165, 36, .2) 40%, transparent 70%);
+}
+.festa-raggi {
+  position: absolute; left: 50%; top: 42%; width: 150vmin; height: 150vmin; margin: -75vmin 0 0 -75vmin;
+  border-radius: 50%; opacity: 0;
+  background: repeating-conic-gradient(rgba(252, 211, 77, .3) 0deg 7deg, transparent 7deg 20deg);
+  -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent);
+  mask-image: radial-gradient(closest-side, #000 20%, transparent);
+}
+.festa-onda {
+  position: absolute; left: 50%; top: 42%; width: 14rem; height: 14rem; margin: -7rem 0 0 -7rem;
+  border-radius: 50%; border: 5px solid #fcd34d; opacity: 0;
+  box-shadow: 0 0 26px rgba(252, 211, 77, .7), inset 0 0 20px rgba(252, 211, 77, .45);
+}
 
 .link-testo {
   padding: 0; border: 0; background: none; font: inherit; color: var(--accento);

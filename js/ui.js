@@ -53,18 +53,28 @@ export const nomeBlocco = (b) => b.nome || 'Senza nome';
 
 /**
  * Festa per una salita: un gatto grande al centro e una pioggia di gattini.
+ * Per un benchmark è più potente (vedi festaBenchmark).
  * Con "riduci movimento" solo il gatto che appare e scompare, senza spostamenti.
  */
-export function festeggia({ flash = false } = {}) {
+export function festeggia({ flash = false, benchmark = false } = {}) {
   const ridotto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const strato = document.createElement('div');
-  strato.className = 'festa';
+  strato.className = benchmark ? 'festa bench' : 'festa';
   strato.setAttribute('aria-hidden', 'true');
-  const gatto = document.createElement('span');
-  gatto.className = 'festa-gatto';
-  gatto.textContent = flash ? '😻' : '😸';
-  strato.append(gatto);
   document.body.append(strato);
+  const pezzo = (classe, testo = '') => {
+    const el = document.createElement('span');
+    el.className = classe;
+    el.textContent = testo;
+    strato.append(el);
+    return el;
+  };
+  const animazioni = (benchmark ? festaBenchmark : festaSalita)(pezzo, { flash, ridotto });
+  Promise.all(animazioni.map((a) => a.finished)).catch(() => {}).finally(() => strato.remove());
+}
+
+function festaSalita(pezzo, { flash, ridotto }) {
+  const gatto = pezzo('festa-gatto', flash ? '😻' : '😸');
   const animazioni = [];
   if (ridotto) {
     animazioni.push(gatto.animate([{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }],
@@ -79,10 +89,7 @@ export function festeggia({ flash = false } = {}) {
     const emoji = flash ? ['🐱', '⚡', '😺', '✨', '🐾', '😻'] : ['🐱', '😺', '🐾', '✨', '😸'];
     const quanti = flash ? 26 : 18;
     for (let i = 0; i < quanti; i++) {
-      const c = document.createElement('span');
-      c.className = 'festa-coriandolo';
-      c.textContent = emoji[i % emoji.length];
-      strato.append(c);
+      const c = pezzo('festa-coriandolo', emoji[i % emoji.length]);
       const angolo = (i / quanti) * Math.PI * 2 + Math.random() * 0.5;
       const dist = 110 + Math.random() * 150;
       const dx = Math.cos(angolo) * dist;
@@ -95,7 +102,114 @@ export function festeggia({ flash = false } = {}) {
       ], { duration: 1300 + Math.random() * 500, delay: Math.random() * 150, easing: 'cubic-bezier(.15, .7, .35, 1)', fill: 'forwards' }));
     }
   }
-  Promise.all(animazioni.map((a) => a.finished)).catch(() => {}).finally(() => strato.remove());
+  return animazioni;
+}
+
+/**
+ * Festa per un benchmark: il gatto con la corona piomba dall'alto e all'atterraggio fa tremare
+ * la pagina, con un lampo dorato, due onde d'urto, raggi che girano, una raffica di stelle e
+ * gattini e poi una pioggia di stelle dall'alto. Sotto, la scritta "Benchmark".
+ * Gatto e corona hanno la stessa durata, così si muovono insieme fino all'uscita.
+ */
+function festaBenchmark(pezzo, { flash, ridotto }) {
+  const DURATA = 2800;
+  const ATTERRA = 0.1; // il gatto tocca terra a 280 ms
+  const lampo = pezzo('festa-lampo');
+  const raggi = pezzo('festa-raggi');
+  const onde = [pezzo('festa-onda'), pezzo('festa-onda')];
+  const coriandoli = [];
+  const stelle = [];
+  if (!ridotto) {
+    const emoji = ['⭐', '🐾', '✨', '👑', '😺', '🌟', '🐱', '🏆', ...(flash ? ['⚡', '⚡'] : [])];
+    for (let i = 0; i < 30; i++) coriandoli.push(pezzo('festa-coriandolo', emoji[i % emoji.length]));
+    for (let i = 0; i < 16; i++) stelle.push(pezzo('festa-stella', i % 3 ? '⭐' : '🌟'));
+  }
+  const gatto = pezzo('festa-gatto', '😼');
+  const corona = pezzo('festa-corona', '👑');
+  const scritta = pezzo('festa-scritta', flash ? '★ Benchmark flash ⚡' : '★ Benchmark');
+
+  if (ridotto) {
+    // Niente spostamenti: il gatto con la corona, la scritta e la luce appaiono e scompaiono
+    const appare = [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }];
+    return [gatto, corona, scritta, lampo, raggi].map((el) => el.animate(appare, { duration: 2200, fill: 'forwards' }));
+  }
+
+  try { navigator.vibrate?.([0, 270, 140]); } catch (e) { /* niente */ }
+  const animazioni = [];
+  const anima = (el, fotogrammi, opzioni) => animazioni.push(el.animate(fotogrammi, { fill: 'forwards', ...opzioni }));
+  const caduta = 'cubic-bezier(.55, 0, 1, .45)'; // accelera come un corpo che cade
+
+  anima(gatto, [
+    { transform: 'translate(-50%, calc(-50% - 65vh)) scale(.8)', opacity: 1, easing: caduta },
+    { transform: 'translate(-50%, -50%) scale(1.35, .7)', offset: ATTERRA },
+    { transform: 'translate(-50%, -50%) scale(.88, 1.14)', offset: 0.17 },
+    { transform: 'translate(-50%, -50%) scale(1.05, .96)', offset: 0.23 },
+    { transform: 'translate(-50%, -50%) scale(1)', offset: 0.28 },
+    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.84, easing: 'ease-in' },
+    { transform: 'translate(-50%, calc(-50% - 30vh)) scale(1)', opacity: 0 },
+  ], { duration: DURATA });
+  // La corona cade in testa al gatto poco dopo di lui, rimbalza e poi se ne vanno insieme
+  const testa = 'calc(-50% - var(--su-corona))';
+  anima(corona, [
+    { transform: `translate(-50%, calc(${testa} - 60vh)) rotate(-40deg)`, opacity: 0 },
+    { transform: `translate(-50%, calc(${testa} - 60vh)) rotate(-40deg)`, opacity: 1, offset: 0.14, easing: caduta },
+    { transform: `translate(-50%, ${testa}) rotate(-6deg)`, offset: 0.25, easing: 'ease-out' },
+    { transform: `translate(-50%, calc(${testa} - 1.6rem)) rotate(-14deg)`, offset: 0.3, easing: 'ease-in' },
+    { transform: `translate(-50%, ${testa}) rotate(-8deg)`, offset: 0.35 },
+    { transform: `translate(-50%, ${testa}) rotate(-8deg)`, opacity: 1, offset: 0.84, easing: 'ease-in' },
+    { transform: `translate(-50%, calc(${testa} - 30vh)) rotate(-8deg)`, opacity: 0 },
+  ], { duration: DURATA });
+  anima(scritta, [
+    { transform: 'translate(-50%, -50%) scale(.3)', opacity: 0 },
+    { transform: 'translate(-50%, -50%) scale(.3)', opacity: 0, offset: 0.3 },
+    { transform: 'translate(-50%, -50%) scale(1.15)', opacity: 1, offset: 0.38 },
+    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.44 },
+    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.84 },
+    { transform: 'translate(-50%, -50%) scale(.95)', opacity: 0 },
+  ], { duration: DURATA });
+
+  const tocco = DURATA * ATTERRA - 10;
+  anima(lampo, [{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 0 }], { duration: 900, delay: tocco });
+  anima(raggi, [
+    { transform: 'scale(.3) rotate(0deg)', opacity: 0 },
+    { transform: 'scale(1) rotate(25deg)', opacity: 1, offset: 0.18 },
+    { transform: 'scale(1.05) rotate(80deg)', opacity: 1, offset: 0.75 },
+    { transform: 'scale(1.1) rotate(100deg)', opacity: 0 },
+  ], { duration: DURATA - tocco, delay: tocco, easing: 'ease-out' });
+  onde.forEach((onda, i) => anima(onda, [
+    { transform: 'scale(.25)', opacity: 1 },
+    { transform: 'scale(2.8)', opacity: 0 },
+  ], { duration: 900, delay: tocco + i * 170, easing: 'cubic-bezier(.1, .7, .3, 1)' }));
+  // La pagina sotto trema all'atterraggio
+  const vista = document.getElementById('vista');
+  if (vista) {
+    vista.animate([
+      { transform: 'none' }, { transform: 'translate(-7px, 5px)' }, { transform: 'translate(6px, -6px)' },
+      { transform: 'translate(-5px, 3px)' }, { transform: 'translate(3px, -2px)' }, { transform: 'none' },
+    ], { duration: 420, delay: tocco });
+  }
+
+  coriandoli.forEach((c, i) => {
+    const angolo = (i / coriandoli.length) * Math.PI * 2 + Math.random() * 0.4;
+    const dist = 150 + Math.random() * 190;
+    const dx = Math.cos(angolo) * dist;
+    const dy = Math.sin(angolo) * dist - 80;
+    const giro = Math.round(Math.random() * 160 - 80);
+    anima(c, [
+      { transform: 'translate(-50%, -50%) scale(.3)', opacity: 0 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1.1) rotate(${giro}deg)`, opacity: 1, offset: 0.4 },
+      { transform: `translate(calc(-50% + ${dx * 1.2}px), calc(-50% + ${dy + 220}px)) scale(.8) rotate(${giro * 2}deg)`, opacity: 0 },
+    ], { duration: 1500 + Math.random() * 600, delay: tocco + Math.random() * 120, easing: 'cubic-bezier(.15, .7, .35, 1)' });
+  });
+  stelle.forEach((s) => {
+    s.style.left = `${4 + Math.random() * 92}%`;
+    const giro = Math.round(Math.random() * 360 - 180);
+    anima(s, [
+      { transform: 'translate(-50%, 0) rotate(0deg)', opacity: 1 },
+      { transform: `translate(-50%, calc(100vh + 4rem)) rotate(${giro}deg)`, opacity: 1 },
+    ], { duration: 1500 + Math.random() * 600, delay: 400 + Math.random() * 700, easing: 'cubic-bezier(.4, 0, .9, .6)' });
+  });
+  return animazioni;
 }
 
 export function classeGrado(g) {
