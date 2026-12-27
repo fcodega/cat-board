@@ -19,7 +19,7 @@
  * Tutti i permessi sono verificati qui, non solo nell'interfaccia.
  */
 
-const VERSIONE = '1.3.0';
+const VERSIONE = '1.4.0';
 
 const SESSIONE_GIORNI = 180;              // durata del login sul telefono
 const MAX_TENTATIVI = 5;                  // PIN sbagliati per nome prima del blocco temporaneo
@@ -34,6 +34,7 @@ const GRADI = ['4', '4+', '5', '5+', '6A', '6A+', '6B', '6B+', '6C', '6C+',
 const TIPI_PRESA = ['partenza', 'mano', 'top'];
 const MAX_PARTENZE = 2;
 const MAX_TOP = 2;
+const MAX_TENTATIVI_SALITA = 5;           // nelle ripetizioni: 5 vuol dire "5 o più"
 const RE_ID = /^[A-Za-z][A-Za-z0-9_-]{3,39}$/;
 
 // Schede e intestazioni. "tipi" dice come rileggere i valori dallo Sheet.
@@ -47,8 +48,9 @@ const SCHEMI = {
   },
   progetti: { colonne: ['utente_id', 'blocco_id', 'aggiunto_il'], tipi: {} },
   salite: {
-    colonne: ['id', 'utente_id', 'blocco_id', 'data', 'flash', 'grado_proposto', 'nota'],
-    tipi: { data: 'data', flash: 'bool' },
+    // tentativi: solo nelle ripetizioni (il blocco era già salito), vuoto nella prima salita
+    colonne: ['id', 'utente_id', 'blocco_id', 'data', 'flash', 'grado_proposto', 'nota', 'tentativi'],
+    tipi: { data: 'data', flash: 'bool', tentativi: 'num' },
   },
 };
 
@@ -282,7 +284,7 @@ function leggiTutto_(me) {
       .map(function (s) {
         return {
           id: s.id, utente_id: s.utente_id, blocco_id: s.blocco_id, data: s.data,
-          flash: s.flash, grado_proposto: s.grado_proposto, nota: s.nota,
+          flash: s.flash, grado_proposto: s.grado_proposto, nota: s.nota, tentativi: s.tentativi || null,
         };
       }),
     utenti: tabella_('utenti').righe.map(function (u) {
@@ -375,6 +377,7 @@ function logSend_(req, me) {
   const grado = s.grado_proposto ? String(s.grado_proposto) : '';
   if (grado && GRADI.indexOf(grado) < 0) throw errore_('NON_VALIDO', 'Grado proposto non valido.');
   const nota = testo_(s.nota, 300, 'nota', false);
+  const tentativi = validaTentativi_(s.tentativi);
 
   const salite = tabella_('salite');
   const esistente = salite.righe.find(function (r) { return r.id === id; });
@@ -383,13 +386,24 @@ function logSend_(req, me) {
     bloccoVivo_(bloccoId);
     salite.aggiungi({
       id: id, utente_id: me.id, blocco_id: bloccoId, data: data,
-      flash: s.flash === true, grado_proposto: grado, nota: nota,
+      // Con i tentativi è una ripetizione: il flash vale solo la prima volta
+      flash: s.flash === true && !tentativi, grado_proposto: grado, nota: nota, tentativi: tentativi || '',
     });
   }
   // Segnare una salita toglie il blocco dai progetti attivi (anche se la richiesta è ritentata).
   const progetti = tabella_('progetti');
   eliminaTutte_(progetti, progetti.righe.filter(function (p) { return p.utente_id === me.id && p.blocco_id === bloccoId; }));
   return { id: id };
+}
+
+/** Tentativi di una ripetizione: vuoto (prima salita) oppure un intero da 1 a 5 ("5 o più"). */
+function validaTentativi_(v) {
+  if (v === undefined || v === null || v === '') return 0;
+  const n = Number(v);
+  if (!(n >= 1 && n <= MAX_TENTATIVI_SALITA && Math.floor(n) === n)) {
+    throw errore_('NON_VALIDO', 'Tentativi non validi (da 1 a ' + MAX_TENTATIVI_SALITA + ').');
+  }
+  return n;
 }
 
 function deleteSend_(req, me) {

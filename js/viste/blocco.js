@@ -1,7 +1,7 @@
 import * as dati from '../dati.js';
 import { Pannello, direzioneSwipe } from '../pannello.js';
 import {
-  nuovoId, oggiISO, puoModificare, filtraBlocchi, FILTRI_DEFAULT,
+  nuovoId, oggiISO, puoModificare, filtraBlocchi, FILTRI_DEFAULT, versioneAlmeno, VERSIONE_TENTATIVI, testoTentativi,
 } from '../logica.js';
 import {
   $, esc, formattaData, classeGrado, impostaHeader, apriModulo, conferma, toast, ICONE, testoGrado, nomeBlocco, festeggia,
@@ -127,6 +127,7 @@ export function monta(main, [idIniziale]) {
           <span class="chi">${esc(chi)}${mia ? ' (tu)' : ''}</span>
           <span class="voce-meta"> · ${formattaData(s.data)}</span>
           ${s.flash ? ' <span class="badge flash">⚡ Flash</span>' : ''}
+          ${s.ripetizione ? ` <span class="badge rifatto">🔁 ${esc(testoTentativi(s.tentativi) || 'Rifatto')}</span>` : ''}
           ${s.grado_proposto ? ` <span class="badge" title="Grado proposto">${esc(s.grado_proposto)}</span>` : ''}
           ${s.nota ? `<p class="nota-salita">${esc(s.nota)}</p>` : ''}
         </div>
@@ -174,7 +175,8 @@ export function monta(main, [idIniziale]) {
         <button type="button" class="btn ${b.progetto ? 'attivo' : ''}" data-azione="progetto" aria-pressed="${b.progetto}">
           ${b.progetto ? '★ Togli dagli obiettivi' : '☆ Aggiungi agli obiettivi'}</button>
         ${b.salitoDaMe
-          ? '<button type="button" class="btn completato" data-azione="mie-salite" aria-label="Completato: vedi le salite">✓ Completato</button>'
+          ? `<button type="button" class="btn completato" data-azione="mie-salite" aria-label="Completato: vedi le salite">✓ Completato</button>
+             <button type="button" class="btn primario intera" data-azione="rifatto">🔁 Rifatto</button>`
           : '<button type="button" class="btn primario" data-azione="salita">✓ Segna salita</button>'}
       </div>
       ${b.in_apertura && modificabile ? `<div class="azioni-apertura">
@@ -225,6 +227,34 @@ export function monta(main, [idIniziale]) {
       ? (valori.flash ? '★ Benchmark in flash ⚡' : '★ Benchmark salito 💪')
       : (valori.flash ? 'Flash registrato ⚡' : 'Salita registrata 💪');
     toast(messaggio, { tipo: 'ok' });
+  }
+
+  /** Blocco già salito e rifatto: data, tentativi (se il server li salva) e nota. */
+  async function segnaRifatto(b) {
+    const dlg = $('#dlg-rifatto');
+    dlg.querySelector('[data-campo=blocco]').textContent = `${nomeBlocco(b)} · ${testoGrado(b)}`;
+    const conTentativi = versioneAlmeno(dati.getStato().versione, VERSIONE_TENTATIVI);
+    const oggi = oggiISO();
+    const { azione, valori } = await apriModulo(dlg, {
+      valori: { data: oggi, tentativi: '', nota: '' },
+      prepara: (form) => {
+        form.elements.data.max = oggi;
+        form.querySelector('[data-campo=tentativi]').hidden = !conTentativi;
+      },
+      valida: (v) => {
+        const errori = [];
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v.data)) errori.push('Inserisci la data.');
+        else if (v.data > oggiISO()) errori.push('La data non può essere nel futuro.');
+        if (conTentativi && !v.tentativi) errori.push('Scegli in quanti tentativi.');
+        return errori;
+      },
+    });
+    if (azione !== 'ok') return;
+    const tentativi = conTentativi ? Number(valori.tentativi) : null;
+    dati.esegui('logSend', {
+      salita: { id: nuovoId('s'), blocco_id: b.id, data: valori.data, flash: false, grado_proposto: '', nota: valori.nota.trim(), tentativi },
+    });
+    toast(`🔁 Rifatto${tentativi ? ` ${testoTentativi(tentativi)}` : ''} 😺`, { tipo: 'ok' });
   }
 
   /**
@@ -287,6 +317,9 @@ export function monta(main, [idIniziale]) {
         break;
       case 'salita':
         segnaSalita(b);
+        break;
+      case 'rifatto':
+        segnaRifatto(b);
         break;
       case 'benchmark':
         dati.esegui('setBenchmark', { id: b.id, benchmark: !b.benchmark });

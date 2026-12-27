@@ -88,6 +88,19 @@ export function erroriPrese(prese) {
 export const VERSIONE_NOME_GRADO_FACOLTATIVI = '1.2.0';
 /** Dalla versione 1.3.0 l'admin crea gli utenti e cambia i PIN dall'app. */
 export const VERSIONE_GESTIONE_UTENTI = '1.3.0';
+/** Dalla versione 1.4.0 il server salva in quanti tentativi è stata fatta una ripetizione. */
+export const VERSIONE_TENTATIVI = '1.4.0';
+
+/* ---------- Ripetizioni (blocco già salito, rifatto un altro giorno) ---------- */
+
+/** Scelte dei tentativi: 5 vuol dire "5 o più". */
+export const TENTATIVI = [1, 2, 3, 4, 5];
+export function testoTentativi(t) {
+  const n = Number(t);
+  if (n === 1) return 'al primo colpo';
+  if (n >= 5) return '5+ tentativi';
+  return n > 1 ? `${n} tentativi` : '';
+}
 
 /* ---------- Utenti (le stesse regole del server) ---------- */
 
@@ -215,7 +228,8 @@ export function applicaOp(s, op, me, ora = new Date().toISOString()) {
         ...s,
         salite: [...s.salite, {
           id: sl.id, utente_id: me.id, blocco_id: sl.blocco_id, data: sl.data,
-          flash: sl.flash === true, grado_proposto: sl.grado_proposto || '', nota: sl.nota || '',
+          flash: sl.flash === true && !sl.tentativi, grado_proposto: sl.grado_proposto || '', nota: sl.nota || '',
+          tentativi: Number(sl.tentativi) || null,
         }],
         progetti: senzaProgetto,
       };
@@ -247,6 +261,21 @@ export function gradoMedioProposto(salite, minimo = 2) {
   return { grado: GRADI[Math.round(somma / perUtente.size)], n: perUtente.size };
 }
 
+/**
+ * Copia delle salite di un blocco con `ripetizione: true` su tutte tranne la prima di ogni utente.
+ * La prima è la più vecchia; a parità di giorno, una con i tentativi è sempre una ripetizione.
+ */
+export function segnaRipetizioni(salite) {
+  const ordine = (a, b) => String(a.data).localeCompare(String(b.data))
+    || (a.tentativi ? 1 : 0) - (b.tentativi ? 1 : 0) || String(a.id).localeCompare(String(b.id));
+  const visti = new Set();
+  return [...salite].sort(ordine).map((sl) => {
+    const ripetizione = visti.has(sl.utente_id);
+    visti.add(sl.utente_id);
+    return { ...sl, ripetizione };
+  });
+}
+
 /** Dati pronti per le viste: nomi, conteggi, badge. */
 export function deriva(s, me) {
   const utenti = new Map(s.utenti.map((u) => [u.id, u]));
@@ -258,7 +287,7 @@ export function deriva(s, me) {
   }
   const mieiProgetti = new Set(s.progetti.filter((p) => me && p.utente_id === me.id).map((p) => p.blocco_id));
   const blocchi = s.blocchi.map((b) => {
-    const salite = (salitePerBlocco.get(b.id) || []).slice().sort(perDataDesc);
+    const salite = segnaRipetizioni(salitePerBlocco.get(b.id) || []).sort(perDataDesc);
     const scalatori = new Set(salite.map((x) => x.utente_id));
     const gradoProposto = b.benchmark ? null : gradoMedioProposto(salite, b.grado ? 2 : 1);
     // Senza grado del tracciatore vale quello proposto da chi l'ha salito (per ordinare, filtrare, statistiche)

@@ -149,6 +149,36 @@
     </form>
   </dialog>
 
+  <!-- Ripetizione di un blocco già salito: niente flash né grado, ma in quanti tentativi (forma del giorno) -->
+  <dialog id="dlg-rifatto" aria-labelledby="dlg-rifatto-titolo">
+    <form method="dialog" class="modulo">
+      <h1 id="dlg-rifatto-titolo">🔁 Rifatto</h1>
+      <p class="dlg-testo" data-campo="blocco"></p>
+      <label>Data
+        <input type="date" name="data" required>
+      </label>
+      <label data-campo="tentativi">In quanti tentativi
+        <select name="tentativi">
+          <option value="">Scegli…</option>
+          <option value="1">1 · al primo colpo</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5 o più</option>
+        </select>
+      </label>
+      <label>Nota
+        <textarea name="nota" maxlength="300" rows="2" placeholder="Facoltativa"></textarea>
+      </label>
+      <p class="errori" role="alert"></p>
+      <div class="azioni-dlg">
+        <!-- autofocus sul pulsante, come in "Segna salita": su iPhone il calendario o la rotella coprirebbero il modulo -->
+        <button value="ok" class="btn primario" autofocus>Salva</button>
+        <button value="annulla" class="btn" formnovalidate>Annulla</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Concludi un progetto in via di apertura: basta dargli nome e grado -->
   <dialog id="dlg-concludi" aria-labelledby="dlg-concludi-titolo">
     <form method="dialog" class="modulo">

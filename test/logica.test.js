@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   GRADI, prossimoTipo, contaTipi, erroriPrese, erroriBlocco, applicaOp, deriva, filtraBlocchi, versioneAlmeno,
   gradoMedioProposto, statisticheUtente, progressoPerGrado, fasiTabata, durataTabata, normalizzaTabata, proponiTraining, statoVuoto, nuovoId, oggiISO, FILTRI_DEFAULT, puoModificare,
-  fasciaGrado, erroriPin, erroriNuovoUtente, nomeUtentePulito, testoInvito,
+  fasciaGrado, erroriPin, erroriNuovoUtente, nomeUtentePulito, testoInvito, segnaRipetizioni, testoTentativi,
 } from '../js/logica.js';
 
 const ME = { id: 'u_marco', nome: 'Marco', admin: false };
@@ -285,6 +285,46 @@ describe('dati derivati', () => {
     assert.equal(st.salite[0].id, 's4', 'storico dal più recente');
     assert.equal(st.tracciati, 1);
     assert.equal(GRADI.length, 21);
+  });
+});
+
+describe('ripetizioni', () => {
+  test('la prima salita di ognuno non è una ripetizione, le altre sì; a parità di giorno lo è quella coi tentativi', () => {
+    const r = segnaRipetizioni([
+      { id: 'zz', utente_id: 'a', data: '2026-03-01', tentativi: 2 },
+      { id: 'aa', utente_id: 'a', data: '2026-03-01', flash: true },
+      { id: 'bb', utente_id: 'b', data: '2026-02-01' },
+      { id: 'cc', utente_id: 'a', data: '2026-04-01', tentativi: 5 },
+      { id: 'dd', utente_id: 'b', data: '2026-01-15' },
+    ]);
+    assert.deepEqual(Object.fromEntries(r.map((x) => [x.id, x.ripetizione])), { dd: false, bb: true, aa: false, zz: true, cc: true });
+  });
+
+  test('statistiche: ogni blocco conta una volta (flash dalla prima), il diario vede tutte le salite', () => {
+    const s = statoDemo();
+    s.salite.push(
+      { id: 's5', utente_id: 'u_giulia', blocco_id: 'b1', data: '2026-05-01', flash: false, grado_proposto: '', nota: '', tentativi: 3 },
+      { id: 's6', utente_id: 'u_giulia', blocco_id: 'b1', data: '2026-06-01', flash: false, grado_proposto: '', nota: '', tentativi: 1 },
+    );
+    const der = deriva(s, ME);
+    const b1 = der.perId.get('b1');
+    assert.equal(b1.nSalite, 2, 'chi l\'ha salito: persone, non salite');
+    assert.deepEqual(b1.gradoProposto, { grado: '6C', n: 2 }, 'le ripetizioni senza proposta non cambiano il voto');
+    const st = statisticheUtente(der, 'u_giulia');
+    assert.equal(st.nBlocchi, 1);
+    assert.equal(st.nFlash, 1);
+    assert.deepEqual(st.salite.map((x) => [x.id, x.ripetizione]), [['s6', true], ['s5', true], ['s1', false]]);
+  });
+
+  test('segnare una ripetizione in locale: tentativi salvati, niente flash', () => {
+    const op = { opId: 'o1', action: 'logSend', dati: { salita: { id: 'sr', blocco_id: 'b1', data: '2026-06-01', flash: true, tentativi: '4' } } };
+    const sl = applicaOp(statoDemo(), op, { id: 'u_giulia', nome: 'Giulia', admin: false }, '2026-06-01T10:00:00Z').salite.find((x) => x.id === 'sr');
+    assert.equal(sl.tentativi, 4);
+    assert.equal(sl.flash, false);
+  });
+
+  test('testo dei tentativi', () => {
+    assert.deepEqual([1, 2, 4, 5, null].map(testoTentativi), ['al primo colpo', '2 tentativi', '4 tentativi', '5+ tentativi', '']);
   });
 });
 

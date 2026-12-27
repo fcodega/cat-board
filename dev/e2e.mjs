@@ -286,6 +286,39 @@ try {
     await scatta('07-blocco-salito');
   });
 
+  await passo('ripetizione: 🔁 Rifatto con i tentativi, e nel diario', async () => {
+    await attendi(`!!document.querySelector('[data-azione=rifatto]')`, { messaggio: 'pulsante Rifatto sul blocco già salito' });
+    await clic('[data-azione=rifatto]');
+    await attendi(`document.querySelector('#dlg-rifatto').open`);
+    assert.equal(await p.valuta(`document.activeElement === document.querySelector('#dlg-rifatto button[value=ok]')`), true, 'focus su Salva');
+    assert.equal(await conta('#dlg-rifatto [name=flash]'), 0, 'niente flash nelle ripetizioni');
+    assert.equal(await p.valuta(`document.querySelector('#dlg-rifatto [data-campo=tentativi]').hidden`), false, 'server 1.4.0: tentativi');
+    assert.deepEqual(await p.valuta(`[...document.querySelectorAll('#dlg-rifatto [name=tentativi] option')].map((o) => o.textContent)`),
+      ['Scegli…', '1 · al primo colpo', '2', '3', '4', '5 o più']);
+    await clic('#dlg-rifatto button[value=ok]');
+    assert.equal(await testo('#dlg-rifatto .errori'), 'Scegli in quanti tentativi.');
+    await imposta('#dlg-rifatto [name=tentativi]', '3');
+    await scatta('07b-rifatto');
+    await clic('#dlg-rifatto button[value=ok]');
+    await attendi(`[...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('Rifatto 3 tentativi'))`, { messaggio: 'toast Rifatto' });
+    await attendi(`document.querySelectorAll('.elenco-salite li').length === 2`);
+    assert.equal(await testo('.elenco-salite .badge.rifatto'), '🔁 3 tentativi');
+    await codaVuota();
+    const mie = righe(await dbMock(), 'salite').filter((x) => x[2] === nuovoId);
+    assert.deepEqual(mie.map((x) => [x[4], x[7] || '']).sort(), [['FALSE', '3'], ['TRUE', '']], 'la prima resta flash, la ripetizione ha i tentativi');
+    await pausa(200);
+    await scatta('07c-blocco-rifatto');
+    // Nel diario: la ripetizione di oggi, segnata 🔁, e il conteggio nella giornata
+    await vai('#/profilo');
+    await attendi(`document.querySelector('.profilo')`);
+    await clic('#tab-diario');
+    await attendi(`!!document.querySelector('#pan-diario details.giorno[open] .rifatto')`, { messaggio: 'ripetizione nel diario' });
+    assert.match(await testo('#pan-diario details.giorno[open] .rifatto'), /🔁 3 tentativi/);
+    assert.match(await testo('#pan-diario details.giorno[open] summary'), /1 🔁/);
+    await scatta('07c2-diario-rifatto');
+    await clic('#tab-riepilogo');
+  });
+
   await passo('benchmark salito: festa più potente, col gatto incoronato', async () => {
     // Windows con le animazioni disattivate fa dire al browser "riduci movimento": qui le voglio
     const movimento = (value) => p.cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });

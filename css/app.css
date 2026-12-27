@@ -403,6 +403,7 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
 .badge.bench { background: var(--accento); color: var(--accento-testo); }
 .badge.flash { background: rgba(250, 204, 21, .16); color: #fde047; }
 .badge.admin { background: rgba(168, 85, 247, .2); color: #d8b4fe; }
+.badge.rifatto { background: rgba(56, 189, 248, .16); color: #7dd3fc; }
 
 /* ---------- Pannello (foto + prese) ---------- */
 .pannello-wrap { position: relative; flex: 1 1 auto; min-height: 0; background: #05070a; }
@@ -526,6 +527,7 @@ body.senza-barre .toast-area { top: calc(env(safe-area-inset-top, 0px) + 16px); 
 .pannello-info.aperto .riga-dettagli svg { transform: none; }
 .azioni-blocco { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .azioni-blocco .btn { white-space: normal; text-align: center; line-height: 1.15; padding: 6px 10px; }
+.azioni-blocco .btn.intera { grid-column: 1 / -1; }
 .info-dettagli { display: grid; gap: 12px; margin-top: 14px; }
 .info-dettagli h3 { margin: 4px 0 0; font-size: 1rem; }
 .note-blocco { margin: 0; white-space: pre-wrap; background: var(--bg); padding: 10px 12px; border-radius: 12px; }
@@ -753,6 +755,7 @@ html:active-view-transition-type(indietro)::view-transition-new(vista) { animati
 .giorno-gradi .altri { color: var(--tenue); font-size: .75rem; font-weight: 700; }
 .grado.mini { width: 34px; height: 28px; border-radius: 8px; font-size: .74rem; border-bottom-width: 3px; }
 .giorno[open] .giorno-gradi { display: none; }
+.giorno li .rifatto { color: #7dd3fc; font-size: .78rem; font-weight: 650; white-space: nowrap; }
 .giorno ul { list-style: none; margin: 0; padding: 0 12px 12px; display: grid; gap: 6px; }
 .giorno li a {
   display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center;

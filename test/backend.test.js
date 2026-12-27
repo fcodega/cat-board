@@ -510,6 +510,24 @@ describe('progetti e salite', () => {
     ko({ action: 'logSend', token: tok.marco, salita: { id: 's_val', blocco_id: 'b_s2', data: '2026-05-01' } }, 'NON_VALIDO');
   });
 
+  test('ripetizioni: più salite dello stesso blocco, con i tentativi (da 1 a 5 = "5 o più")', () => {
+    const { ok, ko, tok, tutto, foglio } = conPrese();
+    ok({ action: 'createBlock', token: tok.marco, blocco: blocco('b_rip2') });
+    const s = (id, extra) => ({ action: 'logSend', token: tok.giulia, salita: { id, blocco_id: 'b_rip2', data: '2026-05-01', ...extra } });
+    ok(s('s_prima', { flash: true }));
+    for (const tentativi of [0, 6, 2.5, 'tre', -1]) ko(s('s_ko', { tentativi }), 'NON_VALIDO');
+    ok(s('s_rip1', { data: '2026-06-01', tentativi: 3 }));
+    ok(s('s_rip2', { data: '2026-06-02', tentativi: '5', flash: true }));
+    const mie = tutto(tok.giulia).salite.filter((x) => x.blocco_id === 'b_rip2').sort((a, b) => a.data.localeCompare(b.data));
+    assert.deepEqual(mie.map((x) => [x.id, x.tentativi, x.flash]), [
+      ['s_prima', null, true],
+      ['s_rip1', 3, false],
+      ['s_rip2', 5, false], // con i tentativi non è un flash
+    ]);
+    const intestazioni = foglio('salite').getRange(1, 1, 1, 8).getValues()[0];
+    assert.equal(intestazioni[7], 'tentativi');
+  });
+
   test('cancellare una salita: proprietario e admin sì, altri no', () => {
     const { ok, ko, tok, tutto } = conPrese();
     ok({ action: 'createBlock', token: tok.marco, blocco: blocco('b_ds') });

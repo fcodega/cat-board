@@ -89,7 +89,7 @@ Nella scheda `utenti` vedrai il nome, ma il PIN è salvato solo come *hash* con 
 4. Clicca **Esegui il deployment** (se lo chiede, autorizza di nuovo come al punto 1.6).
 5. Copia l'**URL dell'app web**: è lungo e finisce con **`/exec`**.
 6. Prova: incolla l'URL nel browser. Deve comparire una riga come
-   `{"ok":true,"app":"Cat Climbing","versione":"1.3.0"}`.
+   `{"ok":true,"app":"Cat Climbing","versione":"1.4.0"}`.
 
 > ⚠️ **Se in futuro modifichi `Code.gs`**, salvare non basta: vai su
 > **Esegui il deployment → Gestisci deployment**, clicca la **matita** ✏️, in **Versione** scegli
@@ -204,6 +204,9 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   potente: il gatto con la corona 👑😼 piomba giù e fa tremare la pagina, tra raggi dorati e una pioggia di stelle
   (con "riduci movimento" attivo appare e basta, senza spostamenti). Da quel momento al posto di
   **Segna salita** c'è **✓ Completato**: toccandolo vedi le salite (la tua si cancella con la ✕, se era sbagliata).
+  Sotto c'è **🔁 Rifatto**, per segnare le volte che lo rifai: data, **in quanti tentativi** (1, 2, 3, 4, 5 o più:
+  dice com'eri in forma quel giorno) e nota. Niente flash né grado: valgono la prima volta. Le ripetizioni
+  compaiono nel diario (🔁) ma non cambiano blocchi saliti, grado massimo e grafici.
   In **Dettagli e salite** trovi chi l'ha salito e quando, e i pulsanti **Modifica / Elimina**
   (solo per chi l'ha tracciato e per l'admin). L'admin vede accanto al nome il pulsante **☆ Benchmark**:
   un tocco lo rende benchmark (diventa ★, giallo), un altro tocco lo toglie.
@@ -219,7 +222,8 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
 - **Profilo**, in quattro schede:
   - **Riepilogo**: blocchi saliti, grado massimo, flash, benchmark, giornate, tracciati; un grafico a colonne
     per grado con **fatti / disponibili** (es. 6A 10/15: la parte piena sono quelli fatti) e lo stesso per i benchmark.
-  - **Diario**: le giornate in cui hai scalato, raggruppate per mese; tocca una giornata per vedere i blocchi fatti.
+  - **Diario**: le giornate in cui hai scalato, raggruppate per mese; tocca una giornata per vedere i blocchi fatti,
+    ripetizioni comprese (🔁 con i tentativi).
   - **Obiettivi**: i tuoi obiettivi e i tuoi progetti in apertura.
   - **Altro**: admin (**Utenti**, mappa prese), aggiorna, **Esci**, "Ricaricala da zero".
 - **Segna salita**: il grado proposto parte da quello del blocco; cambialo solo se secondo te è diverso.
@@ -356,7 +360,7 @@ Gli ID di blocchi, salite e prese sono generati dal telefono e il server è **id
 
 Un solo endpoint `doPost`, corpo JSON con `action`:
 `login`, `logout`, `getAll`, `batch`, `createBlock`, `updateBlock`, `deleteBlock`, `toggleProject`
-(con `attivo: true/false`, idempotente), `logSend`, `deleteSend`, `saveHolds` (sostituisce tutta la mappatura),
+(con `attivo: true/false`, idempotente), `logSend` (con `tentativi` 1-5 per le ripetizioni), `deleteSend`, `saveHolds` (sostituisce tutta la mappatura),
 `setBenchmark`; solo per l'admin e fuori dal `batch` (il PIN non entra nella coda offline) `createUser`
 (`nome`, `pin`: mai admin) e `setPin` (`utente_id`, `pin`). Risposte `{ ok: true, ... }` oppure `{ ok: false, codice, errore }`;
 `codice: "TOKEN_NON_VALIDO"` riporta l'app al login. Permessi verificati lato server.

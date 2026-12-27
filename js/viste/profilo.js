@@ -1,6 +1,6 @@
 import * as dati from '../dati.js';
 import { MOCK, strumentiMock } from '../api.js';
-import { statisticheUtente, progressoPerGrado, indiceGrado } from '../logica.js';
+import { statisticheUtente, progressoPerGrado, indiceGrado, testoTentativi } from '../logica.js';
 import {
   esc, formattaOra, impostaHeader, conferma, toast, testoGrado, nomeBlocco, classeGrado,
 } from '../ui.js';
@@ -61,7 +61,11 @@ function giornate(salite) {
     .map(([data, lista]) => {
       lista.sort((a, b) => indice(b) - indice(a));
       const max = lista.find((s) => indice(s) >= 0);
-      return { data, salite: lista, nFlash: lista.filter((s) => s.flash).length, gradoMax: max ? testoGrado(max.blocco) : '' };
+      return {
+        data, salite: lista, gradoMax: max ? testoGrado(max.blocco) : '',
+        nFlash: lista.filter((s) => s.flash).length,
+        nRifatti: lista.filter((s) => s.ripetizione).length,
+      };
     });
 }
 
@@ -81,12 +85,13 @@ function htmlDiario(giorni, aperti) {
       <summary aria-label="${esc(maiuscola(fmtData.format(d)))}: ${n} ${n === 1 ? 'blocco' : 'blocchi'}">
         <span class="data-giorno" aria-hidden="true"><span class="gs">${esc(fmtGiornoSett.format(d).replace('.', ''))}</span><span class="n">${d.getDate()}</span></span>
         <span class="giorno-riassunto">${n} ${n === 1 ? 'blocco' : 'blocchi'}
-          <small>${g.gradoMax ? `max ${esc(g.gradoMax)}` : ''}${g.nFlash ? ` · ${g.nFlash} ⚡` : ''}</small></span>
+          <small>${g.gradoMax ? `max ${esc(g.gradoMax)}` : ''}${g.nFlash ? ` · ${g.nFlash} ⚡` : ''}${g.nRifatti ? ` · ${g.nRifatti} 🔁` : ''}</small></span>
         <span class="giorno-gradi" aria-hidden="true">${mini}</span>
       </summary>
       <ul>${g.salite.map((s) => `<li><a href="#/blocco/${esc(s.blocco_id)}">
         <span class="grado mini ${classeGrado(s.blocco.grado)}">${esc(testoGrado(s.blocco))}</span>
-        <span class="${s.blocco.nome ? '' : 'senza-nome'}">${esc(nomeBlocco(s.blocco))}${s.flash ? ' ⚡' : ''}</span>
+        <span><span class="${s.blocco.nome ? '' : 'senza-nome'}">${esc(nomeBlocco(s.blocco))}</span>${s.flash ? ' ⚡' : ''}${s.ripetizione
+          ? ` <small class="rifatto">🔁${s.tentativi ? ` ${esc(testoTentativi(s.tentativi))}` : ''}</small>` : ''}</span>
         ${s.blocco.benchmark ? '<span class="badge bench" title="Benchmark">★ B</span>' : '<span></span>'}
       </a></li>`).join('')}</ul>
     </details>`;
