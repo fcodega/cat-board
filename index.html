@@ -73,7 +73,8 @@
   <nav class="barra-tab" id="barra-tab" aria-label="Sezioni">
     <a href="#/blocchi" data-tab="blocchi"><span class="tab-icona" data-icona="lista"></span><span>Blocchi</span></a>
     <a href="#/nuovo" data-tab="nuovo"><span class="tab-icona tab-nuovo" data-icona="piu"></span><span>Nuovo</span></a>
-    <a href="#/training" data-tab="training"><span class="tab-icona" data-icona="timer"></span><span>Training</span></a>
+    <a href="#/training" data-tab="training"><span class="tab-icona" data-icona="allenamento"></span><span>Training</span></a>
+    <a href="#/timer" data-tab="timer"><span class="tab-icona" data-icona="timer"></span><span>Timer</span></a>
     <a href="#/profilo" data-tab="profilo"><span class="tab-icona" data-icona="utente"></span><span>Profilo</span></a>
   </nav>
 
@@ -128,7 +129,18 @@
       <label>Data
         <input type="date" name="data" required>
       </label>
-      <label class="spunta">
+      <!-- Dalla 1.5.0 del server: in quanti tentativi (1 = flash). Con lo script vecchio resta la spunta Flash. -->
+      <label data-campo="tentativi">In quanti tentativi
+        <select name="tentativi">
+          <option value="">Scegli…</option>
+          <option value="1">1 · flash ⚡</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5 o più</option>
+        </select>
+      </label>
+      <label class="spunta" data-campo="flash">
         <input type="checkbox" name="flash">
         <span>Flash ⚡ <small>(al primo tentativo)</small></span>
       </label>
@@ -173,6 +185,96 @@
       <p class="errori" role="alert"></p>
       <div class="azioni-dlg">
         <!-- autofocus sul pulsante, come in "Segna salita": su iPhone il calendario o la rotella coprirebbero il modulo -->
+        <button value="ok" class="btn primario" autofocus>Salva</button>
+        <button value="annulla" class="btn" formnovalidate>Annulla</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Provato e non chiuso: quanti tentativi in una giornata (lo vede solo chi lo segna) -->
+  <dialog id="dlg-provato" aria-labelledby="dlg-provato-titolo">
+    <form method="dialog" class="modulo">
+      <h1 id="dlg-provato-titolo">✗ Provato, non chiuso</h1>
+      <p class="dlg-testo" data-campo="blocco"></p>
+      <label>Data
+        <input type="date" name="data" required>
+      </label>
+      <label>Quanti tentativi
+        <select name="tentativi">
+          <option value="">Scegli…</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5 o più</option>
+        </select>
+      </label>
+      <label>Nota
+        <textarea name="nota" maxlength="300" rows="2" placeholder="Facoltativa: dove cadi, cosa manca"></textarea>
+      </label>
+      <p class="dlg-testo piccolo">Lo vedi solo tu. Serve a calcolare bene il tuo livello.</p>
+      <p class="errori" role="alert"></p>
+      <div class="azioni-dlg">
+        <button value="ok" class="btn primario" autofocus>Salva</button>
+        <button value="annulla" class="btn" formnovalidate>Annulla</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Profilo atleta: tutto facoltativo, lo vede solo chi lo compila -->
+  <dialog id="dlg-atleta" aria-labelledby="dlg-atleta-titolo">
+    <form method="dialog" class="modulo">
+      <h1 id="dlg-atleta-titolo">Profilo atleta</h1>
+      <p class="dlg-testo piccolo">Tutto facoltativo e visibile solo a te: serve a proporti sedute e carichi su misura.</p>
+      <div class="due-colonne">
+        <label>Anno di nascita <input name="anno_nascita" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+        <label>Sesso
+          <select name="sesso"><option value="">—</option><option value="F">F</option><option value="M">M</option></select>
+        </label>
+        <label>Peso (kg) <input name="peso" inputmode="decimal" maxlength="5" autocomplete="off"></label>
+        <label>Altezza (cm) <input name="altezza" inputmode="numeric" maxlength="3" autocomplete="off"></label>
+        <label>Apertura braccia (cm) <input name="apertura" inputmode="numeric" maxlength="3" autocomplete="off"></label>
+        <label>Sedute a settimana
+          <select name="sedute_settimana"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select>
+        </label>
+        <label>Anni di arrampicata <input name="anni_arrampicata" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+        <label>Anni di allenamento <input name="anni_allenamento" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+      </div>
+      <label>Grado massimo che hai chiuso (anche fuori dal pannello)
+        <select name="grado_dichiarato" data-gradi="Non so"></select>
+      </label>
+      <label>Infortunio in corso <input name="infortunio_attuale" maxlength="200" autocomplete="off" placeholder="Vuoto se stai bene"></label>
+      <label>Infortuni passati <textarea name="infortuni_passati" maxlength="300" rows="2" placeholder="Dita, gomiti, spalle…"></textarea></label>
+      <label>Obiettivo <input name="obiettivo" maxlength="120" autocomplete="off" placeholder="Un grado o un blocco"></label>
+      <p class="errori" role="alert"></p>
+      <div class="azioni-dlg">
+        <button value="ok" class="btn primario" autofocus>Salva</button>
+        <button value="annulla" class="btn" formnovalidate>Annulla</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Test di forza -->
+  <dialog id="dlg-test" aria-labelledby="dlg-test-titolo">
+    <form method="dialog" class="modulo">
+      <h1 id="dlg-test-titolo">Test di forza</h1>
+      <label>Test
+        <select name="tipo">
+          <option value="sosp20">Sospensione 7 s, 20 mm (Beastmaker 1000)</option>
+          <option value="pinza">Pinza 7 s (allena-pinza)</option>
+        </select>
+      </label>
+      <div class="due-colonne">
+        <label>Data <input type="date" name="data" required></label>
+        <label>Il tuo peso (kg) <input name="peso_corpo" inputmode="decimal" maxlength="5" autocomplete="off"></label>
+      </div>
+      <label><span data-campo="etichetta-carico">Zavorra (kg)</span> <input name="zavorra" inputmode="decimal" maxlength="6" autocomplete="off" placeholder="es. 12 o -5"></label>
+      <label data-campo="braccio">Braccio
+        <select name="braccio"><option value="">—</option><option value="dx">destro</option><option value="sx">sinistro</option></select>
+      </label>
+      <label>Nota <input name="nota" maxlength="200" autocomplete="off"></label>
+      <p class="errori" role="alert"></p>
+      <div class="azioni-dlg">
         <button value="ok" class="btn primario" autofocus>Salva</button>
         <button value="annulla" class="btn" formnovalidate>Annulla</button>
       </div>
@@ -278,6 +380,14 @@
       </div>
       <label>Tracciatore
         <select name="tracciatore"></select>
+      </label>
+      <label data-campo="fascia">Per me
+        <select name="fascia">
+          <option value="">Tutte le fasce</option>
+          <option value="volume">Volume (li fai al primo colpo)</option>
+          <option value="duro">Duro (li chiudi in una seduta)</option>
+          <option value="limite">Limite (progetti)</option>
+        </select>
       </label>
       <label>Ordina per
         <select name="ordina"></select>

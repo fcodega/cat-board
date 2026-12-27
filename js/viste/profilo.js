@@ -1,6 +1,6 @@
 import * as dati from '../dati.js';
 import { MOCK, strumentiMock } from '../api.js';
-import { statisticheUtente, progressoPerGrado, indiceGrado, testoTentativi } from '../logica.js';
+import { statisticheUtente, progressoPerGrado, indiceGrado, testoTentativi, testoLivello, GRADI } from '../logica.js';
 import {
   esc, formattaOra, impostaHeader, conferma, toast, testoGrado, nomeBlocco, classeGrado,
 } from '../ui.js';
@@ -47,13 +47,26 @@ const fmtData = new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeri
 const daISO = (s) => { const [a, m, g] = s.split('-').map(Number); return new Date(a, m - 1, g); };
 const maiuscola = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Salite raggruppate per giorno (dal più recente), ogni giorno con i blocchi dal grado più alto. */
-function giornate(salite) {
+/**
+ * Salite raggruppate per giorno (dal più recente), ogni giorno con i blocchi dal grado più alto.
+ * Ci finiscono anche i tentativi non chiusi (provati), in fondo alla giornata.
+ */
+function giornate(salite, provati = []) {
   const perGiorno = new Map();
+  const giorno = (data) => {
+    if (!perGiorno.has(data)) perGiorno.set(data, []);
+    return perGiorno.get(data);
+  };
   for (const s of salite) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(s.data || '')) continue;
-    if (!perGiorno.has(s.data)) perGiorno.set(s.data, []);
-    perGiorno.get(s.data).push(s);
+    giorno(s.data).push(s);
+  }
+  const provatiPerGiorno = new Map();
+  for (const t of provati) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.data || '') || !t.blocco) continue;
+    giorno(t.data);
+    if (!provatiPerGiorno.has(t.data)) provatiPerGiorno.set(t.data, []);
+    provatiPerGiorno.get(t.data).push(t);
   }
   const indice = (s) => indiceGrado(s.blocco.gradoEffettivo || s.blocco.grado);
   return [...perGiorno.entries()]
@@ -65,6 +78,7 @@ function giornate(salite) {
         data, salite: lista, gradoMax: max ? testoGrado(max.blocco) : '',
         nFlash: lista.filter((s) => s.flash).length,
         nRifatti: lista.filter((s) => s.ripetizione).length,
+        provati: provatiPerGiorno.get(data) || [],
       };
     });
 }
@@ -78,21 +92,27 @@ function htmlDiario(giorni, aperti) {
     const intestazione = m !== mese ? `<h3 class="diario-mese">${esc(m)}</h3>` : '';
     mese = m;
     const n = g.salite.length;
+    const np = g.provati.length;
     const mini = g.salite.slice(0, 5).map((s) => `<span class="grado mini ${classeGrado(s.blocco.grado)}">${esc(testoGrado(s.blocco))}</span>`).join('')
       + (n > 5 ? `<span class="altri">+${n - 5}</span>` : '');
     const aperto = aperti.has(g.data) || (aperti.size === 0 && i === 0);
     return `${intestazione}<details class="giorno" data-giorno="${esc(g.data)}" ${aperto ? 'open' : ''}>
-      <summary aria-label="${esc(maiuscola(fmtData.format(d)))}: ${n} ${n === 1 ? 'blocco' : 'blocchi'}">
+      <summary aria-label="${esc(maiuscola(fmtData.format(d)))}: ${n} ${n === 1 ? 'blocco' : 'blocchi'}${np ? `, ${np} ${np === 1 ? 'provato' : 'provati'}` : ''}">
         <span class="data-giorno" aria-hidden="true"><span class="gs">${esc(fmtGiornoSett.format(d).replace('.', ''))}</span><span class="n">${d.getDate()}</span></span>
-        <span class="giorno-riassunto">${n} ${n === 1 ? 'blocco' : 'blocchi'}
-          <small>${g.gradoMax ? `max ${esc(g.gradoMax)}` : ''}${g.nFlash ? ` · ${g.nFlash} ⚡` : ''}${g.nRifatti ? ` · ${g.nRifatti} 🔁` : ''}</small></span>
+        <span class="giorno-riassunto">${n ? `${n} ${n === 1 ? 'blocco' : 'blocchi'}` : `${np} ${np === 1 ? 'provato' : 'provati'}`}
+          <small>${[g.gradoMax && `max ${esc(g.gradoMax)}`, g.nFlash && `${g.nFlash} ⚡`, g.nRifatti && `${g.nRifatti} 🔁`, n && np && `${np} ✗`].filter(Boolean).join(' · ')}</small></span>
         <span class="giorno-gradi" aria-hidden="true">${mini}</span>
       </summary>
       <ul>${g.salite.map((s) => `<li><a href="#/blocco/${esc(s.blocco_id)}">
         <span class="grado mini ${classeGrado(s.blocco.grado)}">${esc(testoGrado(s.blocco))}</span>
         <span><span class="${s.blocco.nome ? '' : 'senza-nome'}">${esc(nomeBlocco(s.blocco))}</span>${s.flash ? ' ⚡' : ''}${s.ripetizione
-          ? ` <small class="rifatto">🔁${s.tentativi ? ` ${esc(testoTentativi(s.tentativi))}` : ''}</small>` : ''}</span>
+          ? ` <small class="rifatto">🔁${s.tentativi ? ` ${esc(testoTentativi(s.tentativi))}` : ''}</small>`
+          : (s.tentativi && s.tentativi > 1 ? ` <small class="tentativi">${esc(testoTentativi(s.tentativi))}</small>` : '')}</span>
         ${s.blocco.benchmark ? '<span class="badge bench" title="Benchmark">★ B</span>' : '<span></span>'}
+      </a></li>`).join('')}${g.provati.map((t) => `<li class="provato"><a href="#/blocco/${esc(t.blocco_id)}">
+        <span class="grado mini ${classeGrado(t.blocco.grado)}">${esc(testoGrado(t.blocco))}</span>
+        <span><span class="${t.blocco.nome ? '' : 'senza-nome'}">${esc(nomeBlocco(t.blocco))}</span> <small class="tentativi">✗ ${esc(testoTentativi(t.tentativi).replace('al primo colpo', '1 tentativo'))}</small></span>
+        <span></span>
       </a></li>`).join('')}</ul>
     </details>`;
   }).join('');
@@ -113,7 +133,13 @@ export function monta(main) {
     const benchPerGrado = progressoPerGrado(der, me.id, { soloBenchmark: true });
     const obiettivi = der.blocchi.filter((b) => b.progetto);
     const mieiInApertura = der.blocchi.filter((b) => b.in_apertura && b.tracciatore_id === me.id);
-    const giorni = giornate(st.salite);
+    const stato = dati.getStato();
+    const provati = (stato.provati || []).map((t) => ({ ...t, blocco: der.perId.get(t.blocco_id) })).filter((t) => t.blocco);
+    const giorni = giornate(st.salite, provati);
+    const liv = testoLivello(stato.livello);
+    // Admin: blocchi la cui difficoltà vera (stimata dalle salite) è lontana più di un grado da quella segnata
+    const daRivedere = me.admin ? der.blocchi.filter((b) => b.grado && b.dSd !== null && b.dSd < 0.7 && Math.abs(b.d - b.idxGrado) >= 1)
+      .sort((a, b) => Math.abs(b.d - b.idxGrado) - Math.abs(a.d - a.idxGrado)) : [];
     const sync = dati.getSync();
     const senzaPin = me.admin ? dati.getStato().utenti.filter((u) => u.senza_pin).length : 0;
     const pannello = (id, contenuto) => `<div role="tabpanel" id="pan-${id}" aria-labelledby="tab-${id}" class="pannello-scheda" ${scheda === id ? '' : 'hidden'}>${contenuto}</div>`;
@@ -131,6 +157,9 @@ export function monta(main) {
         </div>
 
         ${pannello('riepilogo', `
+          ${liv ? `<a class="riga-livello" href="#/training"><span>Livello</span>
+            <b><span class="grado mini ${classeGrado(liv.grado)}">${esc(liv.grado)}</span></b>
+            <span class="testo-tenue">${esc(liv.margine)} · ${liv.punteggio} punti${liv.provvisorio ? ' · provvisorio' : ''}</span></a>` : ''}
           <div class="tessere">
             <div class="tessera"><b>${st.nBlocchi}</b><span>blocchi saliti</span></div>
             <div class="tessera"><b>${st.gradoMax || '–'}</b><span>grado massimo</span></div>
@@ -173,6 +202,13 @@ export function monta(main) {
               ? '1 utente non ha ancora il PIN: non può entrare finché non glielo imposti da Utenti.'
               : `${senzaPin} utenti non hanno ancora il PIN: non possono entrare finché non glielo imposti da Utenti.`}</p>` : ''}
             <div class="riga-azioni"><a class="btn" href="#/utenti">Utenti</a><a class="btn" href="#/mappa">Mappa prese</a></div>
+            ${daRivedere.length ? `<h3>Gradi da rivedere</h3>
+              <p class="testo-tenue">Dalle salite e dai tentativi di tutti, questi blocchi sembrano più facili o più duri del grado segnato.</p>
+              <ul class="lista-rivedere">${daRivedere.map((b) => {
+                const stimato = GRADI[Math.min(GRADI.length - 1, Math.max(0, Math.round(b.d)))];
+                return `<li><a href="#/blocco/${esc(b.id)}"><span class="${b.nome ? '' : 'senza-nome'}">${esc(nomeBlocco(b))}</span>
+                  <span>${esc(b.grado)} → sembra <b>${esc(stimato)}</b></span></a></li>`;
+              }).join('')}</ul>` : ''}
           </section>` : ''}
           <section class="sezione" aria-labelledby="t-dati">
             <h2 id="t-dati">Dati</h2>

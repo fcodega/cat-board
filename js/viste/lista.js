@@ -126,14 +126,16 @@ export function monta(main) {
     dlg.querySelector('[name=ordina]').innerHTML = Object.entries(ORDINAMENTI)
       .map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
     const { azione, valori } = await apriModulo(dlg, {
-      valori: { gradoMin: filtri.gradoMin, gradoMax: filtri.gradoMax, tracciatore: filtri.tracciatore, ordina: filtri.ordina },
+      valori: { gradoMin: filtri.gradoMin, gradoMax: filtri.gradoMax, tracciatore: filtri.tracciatore, ordina: filtri.ordina, fascia: filtri.fascia || '' },
+      // Le fasce ci sono solo quando il server ha calcolato il tuo livello
+      prepara: (form) => { form.querySelector('[data-campo=fascia]').hidden = !dati.getStato().livello; },
     });
     if (azione === 'ok') {
       let { gradoMin, gradoMax } = valori;
       if (gradoMin && gradoMax && indiceGrado(gradoMin) > indiceGrado(gradoMax)) [gradoMin, gradoMax] = [gradoMax, gradoMin];
-      Object.assign(filtri, { gradoMin, gradoMax, tracciatore: valori.tracciatore, ordina: valori.ordina });
+      Object.assign(filtri, { gradoMin, gradoMax, tracciatore: valori.tracciatore, ordina: valori.ordina, fascia: dati.getStato().livello ? valori.fascia : '' });
     } else if (azione === 'azzera') {
-      Object.assign(filtri, { gradoMin: '', gradoMax: '', tracciatore: '', ordina: 'data' });
+      Object.assign(filtri, { gradoMin: '', gradoMax: '', tracciatore: '', ordina: 'data', fascia: '' });
     } else {
       return;
     }

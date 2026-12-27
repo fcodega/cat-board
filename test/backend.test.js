@@ -72,7 +72,7 @@ describe('setup e utenti', () => {
     const { foglio, amb } = nuovoBackend();
     assert.equal(foglio('Foglio1'), null);
     const nomi = amb.ss.getSheets().map((f) => f.getName()).sort();
-    assert.deepEqual(nomi, ['blocchi', 'prese', 'progetti', 'salite', 'sessioni', 'utenti']);
+    assert.deepEqual(nomi, ['blocchi', 'prese', 'profili', 'progetti', 'provati', 'salite', 'sedute', 'sessioni', 'test_forza', 'utenti']);
     assert.deepEqual(foglio('salite').getRange(1, 1, 1, 7).getValues()[0],
       ['id', 'utente_id', 'blocco_id', 'data', 'flash', 'grado_proposto', 'nota']);
     assert.equal(foglio('blocchi').getFrozenRows(), 1);

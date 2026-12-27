@@ -303,7 +303,7 @@ export function creaAmbienteGas({ stato = null, fusoOrario = 'Europe/Rome' } = {
   return { globali, ss, esporta, formuleScritte, erroriLog, svuotaCache: () => cache.clear(), nuovo: !stato };
 }
 
-const ESPORTATE = ['doPost', 'doGet', 'setup', 'creaUtente', 'cambiaPin', 'hashPin_', 'GRADI', 'SCHEMI'];
+const ESPORTATE = ['doPost', 'doGet', 'setup', 'creaUtente', 'cambiaPin', 'hashPin_', 'GRADI', 'SCHEMI', 'calcolaLivelli_'];
 
 /** Esegue il codice di Code.gs con i globali finti e restituisce le funzioni principali. */
 export function caricaCodice(codice, globali) {

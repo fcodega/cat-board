@@ -55,6 +55,7 @@ Usa sempre l'account **proprietario** dello Sheet (un account Google personale, 
    di prima). Se un aggiornamento dell'app aggiunge colonne nuove, rilancia `setup`: le aggiunge in fondo.
 
 `setup` si può rilanciare quando vuoi: crea solo ciò che manca e non tocca le schede che contengono dati.
+Dalla versione 1.5.0 non serve nemmeno: se dopo un aggiornamento manca una scheda o una colonna, lo script la crea da solo alla prima richiesta.
 
 ## 2. Crea gli utenti
 
@@ -89,7 +90,7 @@ Nella scheda `utenti` vedrai il nome, ma il PIN è salvato solo come *hash* con 
 4. Clicca **Esegui il deployment** (se lo chiede, autorizza di nuovo come al punto 1.6).
 5. Copia l'**URL dell'app web**: è lungo e finisce con **`/exec`**.
 6. Prova: incolla l'URL nel browser. Deve comparire una riga come
-   `{"ok":true,"app":"Cat Climbing","versione":"1.4.0"}`.
+   `{"ok":true,"app":"Cat Climbing","versione":"1.5.0"}`.
 
 > ⚠️ **Se in futuro modifichi `Code.gs`**, salvare non basta: vai su
 > **Esegui il deployment → Gestisci deployment**, clicca la **matita** ✏️, in **Versione** scegli
@@ -199,7 +200,9 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   o sulla parte sotto) per passare al successivo/precedente, nello stesso ordine e con gli stessi filtri della lista.
   In alto ci sono anche le frecce **‹ 3/12 ›** (e da computer i tasti freccia). Il tasto indietro riporta alla lista.
 - **Pagina del blocco**: la foto con le prese colorate (zoom con due dita), **Aggiungi agli obiettivi**
-  (la tua lista dei blocchi che vuoi chiudere), **Segna salita** (data, flash, grado proposto, nota):
+  (la tua lista dei blocchi che vuoi chiudere), **Segna salita** (data, **in quanti tentativi** — 1 = flash ⚡ —,
+  grado proposto, nota) e **✗ Provato, non chiuso** (quanti tentativi in quella giornata: li vedi solo tu e servono
+  a calcolare bene il livello):
   segnare una salita toglie il blocco dagli obiettivi e fa festa con i gatti 😸. Su un benchmark la festa è più
   potente: il gatto con la corona 👑😼 piomba giù e fa tremare la pagina, tra raggi dorati e una pioggia di stelle
   (con "riduci movimento" attivo appare e basta, senza spostamenti). Da quel momento al posto di
@@ -211,7 +214,23 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   (solo per chi l'ha tracciato e per l'admin). L'admin vede accanto al nome il pulsante **☆ Benchmark**:
   un tocco lo rende benchmark (diventa ★, giallo), un altro tocco lo toglie.
 - **Benchmark**: blocchi "ufficiali" scelti dall'admin. Hanno grado fisso e solo l'admin può modificarli o cancellarli.
-- **Training**: un tabata che ognuno imposta come vuole: **lavoro**, **riposo**, **round** e secondi di
+- **Training**: il tuo allenatore. In alto la **seduta di oggi**, scelta dal piano della settimana (2 sedute:
+  Progetti + Ripetizioni, a settimane alterne Sfida; 3: Progetti, Ripetizioni, Sfida; cicli di 4 settimane con
+  l'ultima di scarico; 48 ore tra due sedute dure, 72 dai 40 anni; con un infortunio solo ripetizioni facili).
+  La seduta: **riscaldamento** a gradini, **termometro** (un blocco che conosci: in quanti tentativi?) e **forma**
+  da 1 a 5, da cui l'app consiglia la versione (*in forma*, *stanco*: un terzo in meno, *poco esplosivo*: un grado
+  in meno); poi i blocchi della **parte principale** da segnare ✓/✗ coi tentativi, il **recupero** a tempo e, quando
+  hai i requisiti, 10–15 minuti di **dita** (Beastmaker 1000/2000, allena-pinza, pan Güllich) con i tempi già pronti
+  nel Timer. Sotto: il tuo **livello** (grado limite, punteggio stile 8a con 8A = 1000, fasce Volume/Duro/Limite),
+  le tue sedute, il **profilo atleta** (età, peso, anni, sedute a settimana, infortuni, obiettivo) e i **test di
+  forza**. Tutto è personale: il server manda a ognuno solo i suoi dati, nemmeno l'admin vede quelli degli altri
+  nell'app (restano nello Sheet).
+- **Livello**: un modello logistico (lo stesso tipo usato per le classifiche degli scacchi) stima insieme il livello
+  di ognuno e la difficoltà vera di ogni blocco da tutte le salite, i tentativi e i "provato, non chiuso"; i
+  benchmark fanno da metro, le salite vecchie contano meno. Lo calcola lo script e lo tiene in cache finché i dati
+  non cambiano. Nella lista, **Filtri → Per me** mostra solo i blocchi di una fascia. L'admin, in Profilo → Altro,
+  vede i **gradi da rivedere** (blocchi che sembrano più facili o più duri del grado segnato).
+- **Timer**: un tabata che ognuno imposta come vuole: **lavoro**, **riposo**, **round** e secondi di
   **preparazione** (con − e + o scrivendo il numero; ci sono anche tre combinazioni rapide). Le impostazioni
   restano salvate sul telefono. **Inizia** apre il timer a tutto schermo: fase, round, secondi in grande,
   bip forti negli ultimi 3 secondi e a ogni cambio (suonano **anche col telefono in silenzioso**; il volume è
@@ -225,7 +244,7 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   - **Diario**: le giornate in cui hai scalato, raggruppate per mese; tocca una giornata per vedere i blocchi fatti,
     ripetizioni comprese (🔁 con i tentativi).
   - **Obiettivi**: i tuoi obiettivi e i tuoi progetti in apertura.
-  - **Altro**: admin (**Utenti**, mappa prese), aggiorna, **Esci**, "Ricaricala da zero".
+  - **Altro**: admin (**Utenti**, mappa prese, gradi da rivedere), aggiorna, **Esci**, "Ricaricala da zero".
 - **Segna salita**: il grado proposto parte da quello del blocco; cambialo solo se secondo te è diverso.
 - **Indicatore in alto a destra**: compare solo quando serve. *"Salvataggio…"* = sta inviando;
   *"N in attesa"* = modifiche ancora da inviare; *"Offline · N in attesa"* = niente rete, riprova da solo
@@ -360,7 +379,9 @@ Gli ID di blocchi, salite e prese sono generati dal telefono e il server è **id
 
 Un solo endpoint `doPost`, corpo JSON con `action`:
 `login`, `logout`, `getAll`, `batch`, `createBlock`, `updateBlock`, `deleteBlock`, `toggleProject`
-(con `attivo: true/false`, idempotente), `logSend` (con `tentativi` 1-5 per le ripetizioni), `deleteSend`, `saveHolds` (sostituisce tutta la mappatura),
+(con `attivo: true/false`, idempotente), `logSend` (con `tipo` prima/ripetizione e `tentativi` 1-5), `deleteSend`,
+`logAttempt`/`deleteAttempt` (provato, non chiuso), `saveProfile`, `logTest`/`deleteTest`, `logSession`/`deleteSession`
+(dati personali: ognuno legge e cancella solo i suoi), `saveHolds` (sostituisce tutta la mappatura),
 `setBenchmark`; solo per l'admin e fuori dal `batch` (il PIN non entra nella coda offline) `createUser`
 (`nome`, `pin`: mai admin) e `setPin` (`utente_id`, `pin`). Risposte `{ ok: true, ... }` oppure `{ ok: false, codice, errore }`;
 `codice: "TOKEN_NON_VALIDO"` riporta l'app al login. Permessi verificati lato server.

@@ -2,6 +2,7 @@ import * as dati from '../dati.js';
 import { Pannello, direzioneSwipe } from '../pannello.js';
 import {
   nuovoId, oggiISO, puoModificare, filtraBlocchi, FILTRI_DEFAULT, versioneAlmeno, VERSIONE_TENTATIVI, testoTentativi,
+  VERSIONE_TRAINING, NOMI_FASCE,
 } from '../logica.js';
 import {
   $, esc, formattaData, classeGrado, impostaHeader, apriModulo, conferma, toast, ICONE, testoGrado, nomeBlocco, festeggia,
@@ -157,12 +158,13 @@ export function monta(main, [idIniziale]) {
     }
     const aperto = info.classList.contains('aperto');
     const modificabile = puoModificare(b, me);
+    const training = versioneAlmeno(dati.getStato().versione, VERSIONE_TRAINING);
     info.innerHTML = `
       <div class="info-testa${me.admin ? ' con-bench' : ''}">
         <span class="grado grande ${classeGrado(b.grado)}">${esc(testoGrado(b))}</span>
         <div>
           <h2>${b.benchmark ? '<span class="badge bench">★ Benchmark</span>' : ''}<span class="${b.nome ? '' : 'senza-nome'}">${esc(nomeBlocco(b))}</span></h2>
-          <p class="voce-meta">di ${esc(b.nomeTracciatore)} · ${formattaData(b.creato_il)} · ${b.nSalite} ${b.nSalite === 1 ? 'salita' : 'salite'}${b.salitoDaMe ? ' · <b>✓ salito da te</b>' : ''}</p>
+          <p class="voce-meta">di ${esc(b.nomeTracciatore)} · ${formattaData(b.creato_il)} · ${b.nSalite} ${b.nSalite === 1 ? 'salita' : 'salite'}${b.salitoDaMe ? ' · <b>✓ salito da te</b>' : ''}${b.fascia ? ` · per te: <span class="fascia ${b.fascia}">${NOMI_FASCE[b.fascia].toLowerCase()}</span>` : ''}</p>
           ${b.gradoProposto ? `<p class="proposto">Grado proposto: ≈ ${esc(b.gradoProposto.grado)} (${b.gradoProposto.n} ${b.gradoProposto.n === 1 ? 'voto' : 'voti'})</p>` : ''}
           ${!b.grado && !b.gradoProposto ? '<p class="proposto">Grado da definire: lo propone chi lo sale.</p>' : ''}
           ${b.in_apertura ? '<p class="apertura">🚧 Progetto in via di apertura: prese, nome o grado possono ancora cambiare.</p>' : ''}
@@ -177,7 +179,8 @@ export function monta(main, [idIniziale]) {
         ${b.salitoDaMe
           ? `<button type="button" class="btn completato" data-azione="mie-salite" aria-label="Completato: vedi le salite">✓ Completato</button>
              <button type="button" class="btn primario intera" data-azione="rifatto">🔁 Rifatto</button>`
-          : '<button type="button" class="btn primario" data-azione="salita">✓ Segna salita</button>'}
+          : `<button type="button" class="btn primario" data-azione="salita">✓ Segna salita</button>
+             ${training ? '<button type="button" class="btn intera" data-azione="provato">✗ Provato, non chiuso</button>' : ''}`}
       </div>
       ${b.in_apertura && modificabile ? `<div class="azioni-apertura">
         <a class="btn" href="#/modifica/${esc(b.id)}">Modifica</a>
@@ -192,6 +195,11 @@ export function monta(main, [idIniziale]) {
         ${LEGENDA}
         <h3>Chi l'ha salito (${b.nSalite})</h3>
         ${htmlSalite(b, me, der.utenti)}
+        ${b.provatiMiei.length ? `<h3>I tuoi tentativi <small class="testo-tenue">(li vedi solo tu)</small></h3>
+          <ul class="elenco-salite">${b.provatiMiei.map((t) => `<li><div>
+            <span class="voce-meta">${formattaData(t.data)}</span> <span class="badge provato">✗ ${esc(testoTentativi(t.tentativi).replace('al primo colpo', '1 tentativo'))}</span>
+            ${t.nota ? `<p class="nota-salita">${esc(t.nota)}</p>` : ''}</div>
+            <button type="button" class="btn-icona" data-azione="cancella-provato" data-id="${esc(t.id)}" aria-label="Cancella i tentativi del ${formattaData(t.data)}">${ICONE.x}</button></li>`).join('')}</ul>` : ''}
         ${modificabile ? `<div class="azioni-secondarie">
           <a class="btn" href="#/modifica/${esc(b.id)}">Modifica</a>
           <button type="button" class="btn pericolo" data-azione="elimina">Elimina</button>
@@ -204,29 +212,61 @@ export function monta(main, [idIniziale]) {
     const dlg = $('#dlg-salita');
     dlg.querySelector('[data-campo=blocco]').textContent = `${nomeBlocco(b)} · ${testoGrado(b)}`;
     dlg.querySelector('[data-campo=nota-benchmark]').hidden = !b.benchmark;
+    // Dalla 1.5.0 del server si segna in quanti tentativi (1 = flash); prima solo la spunta Flash
+    const conTentativi = versioneAlmeno(dati.getStato().versione, VERSIONE_TRAINING);
     const oggi = oggiISO();
     const { azione, valori } = await apriModulo(dlg, {
       // Il grado proposto parte da quello del blocco: chi è d'accordo non deve toccare niente
-      valori: { data: oggi, flash: false, grado_proposto: b.grado || '', nota: '' },
-      prepara: (form) => { form.elements.data.max = oggi; },
+      valori: { data: oggi, flash: false, tentativi: '', grado_proposto: b.grado || '', nota: '' },
+      prepara: (form) => {
+        form.elements.data.max = oggi;
+        form.querySelector('[data-campo=tentativi]').hidden = !conTentativi;
+        form.querySelector('[data-campo=flash]').hidden = conTentativi;
+      },
       valida: (v) => {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(v.data)) return ['Inserisci la data.'];
-        if (v.data > oggiISO()) return ['La data non può essere nel futuro.'];
-        return [];
+        const errori = [];
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v.data)) errori.push('Inserisci la data.');
+        else if (v.data > oggiISO()) errori.push('La data non può essere nel futuro.');
+        if (conTentativi && !v.tentativi) errori.push('Scegli in quanti tentativi.');
+        return errori;
       },
     });
     if (azione !== 'ok') return;
+    const tentativi = conTentativi ? Number(valori.tentativi) : null;
+    const flash = conTentativi ? tentativi === 1 : valori.flash === true;
     dati.esegui('logSend', {
       salita: {
-        id: nuovoId('s'), blocco_id: b.id, data: valori.data, flash: valori.flash === true,
+        id: nuovoId('s'), blocco_id: b.id, data: valori.data, flash,
         grado_proposto: valori.grado_proposto, nota: valori.nota.trim(),
+        ...(conTentativi ? { tipo: 'prima', tentativi } : {}),
       },
     });
-    festeggia({ flash: valori.flash === true, benchmark: b.benchmark === true });
+    festeggia({ flash, benchmark: b.benchmark === true });
     const messaggio = b.benchmark
-      ? (valori.flash ? '★ Benchmark in flash ⚡' : '★ Benchmark salito 💪')
-      : (valori.flash ? 'Flash registrato ⚡' : 'Salita registrata 💪');
+      ? (flash ? '★ Benchmark in flash ⚡' : '★ Benchmark salito 💪')
+      : (flash ? 'Flash registrato ⚡' : `Salita registrata 💪${tentativi ? ` (${testoTentativi(tentativi)})` : ''}`);
     toast(messaggio, { tipo: 'ok' });
+  }
+
+  /** Provato e non chiuso: quanti tentativi oggi (privato, serve al livello). */
+  async function segnaProvato(b) {
+    const dlg = $('#dlg-provato');
+    dlg.querySelector('[data-campo=blocco]').textContent = `${nomeBlocco(b)} · ${testoGrado(b)}`;
+    const oggi = oggiISO();
+    const { azione, valori } = await apriModulo(dlg, {
+      valori: { data: oggi, tentativi: '', nota: '' },
+      prepara: (form) => { form.elements.data.max = oggi; },
+      valida: (v) => {
+        const errori = [];
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v.data)) errori.push('Inserisci la data.');
+        else if (v.data > oggiISO()) errori.push('La data non può essere nel futuro.');
+        if (!v.tentativi) errori.push('Scegli quanti tentativi.');
+        return errori;
+      },
+    });
+    if (azione !== 'ok') return;
+    dati.esegui('logAttempt', { tentativo: { id: nuovoId('t'), blocco_id: b.id, data: valori.data, tentativi: Number(valori.tentativi), nota: valori.nota.trim() } });
+    toast('Tentativi segnati: la prossima volta va meglio 💪', { durata: 2500 });
   }
 
   /** Blocco già salito e rifatto: data, tentativi (se il server li salva) e nota. */
@@ -252,7 +292,7 @@ export function monta(main, [idIniziale]) {
     if (azione !== 'ok') return;
     const tentativi = conTentativi ? Number(valori.tentativi) : null;
     dati.esegui('logSend', {
-      salita: { id: nuovoId('s'), blocco_id: b.id, data: valori.data, flash: false, grado_proposto: '', nota: valori.nota.trim(), tentativi },
+      salita: { id: nuovoId('s'), blocco_id: b.id, data: valori.data, flash: false, grado_proposto: '', nota: valori.nota.trim(), tentativi, tipo: 'ripetizione' },
     });
     toast(`🔁 Rifatto${tentativi ? ` ${testoTentativi(tentativi)}` : ''} 😺`, { tipo: 'ok' });
   }
@@ -320,6 +360,14 @@ export function monta(main, [idIniziale]) {
         break;
       case 'rifatto':
         segnaRifatto(b);
+        break;
+      case 'provato':
+        segnaProvato(b);
+        break;
+      case 'cancella-provato':
+        if (await conferma({ titolo: 'Cancellare questi tentativi?', ok: 'Cancella', pericolo: true })) {
+          dati.esegui('deleteAttempt', { id: el.dataset.id });
+        }
         break;
       case 'benchmark':
         dati.esegui('setBenchmark', { id: b.id, benchmark: !b.benchmark });

@@ -168,7 +168,18 @@ export function puoModificare(blocco, me) {
 }
 
 export function statoVuoto() {
-  return { prese: [], blocchi: [], progetti: [], salite: [], utenti: [] };
+  return {
+    prese: [], blocchi: [], progetti: [], salite: [], utenti: [],
+    // dati personali (solo i miei) e livello, dalla versione 1.5.0 del server
+    provati: [], profilo: null, test: [], sedute: [], livello: null, difficolta: {},
+  };
+}
+
+/** Flash di una salita come lo salva il server: nella prima salita coi tentativi 1 = flash. */
+function flashDi(sl) {
+  if (sl.tipo === 'prima') return sl.tentativi ? Number(sl.tentativi) === 1 : sl.flash === true;
+  if (sl.tipo === 'ripetizione') return false;
+  return sl.flash === true && !sl.tentativi;
 }
 
 /**
@@ -228,12 +239,36 @@ export function applicaOp(s, op, me, ora = new Date().toISOString()) {
         ...s,
         salite: [...s.salite, {
           id: sl.id, utente_id: me.id, blocco_id: sl.blocco_id, data: sl.data,
-          flash: sl.flash === true && !sl.tentativi, grado_proposto: sl.grado_proposto || '', nota: sl.nota || '',
-          tentativi: Number(sl.tentativi) || null,
+          flash: flashDi(sl), grado_proposto: sl.tipo === 'ripetizione' ? '' : sl.grado_proposto || '', nota: sl.nota || '',
+          tentativi: Number(sl.tentativi) || null, tipo: sl.tipo || '',
         }],
         progetti: senzaProgetto,
       };
     }
+    case 'logAttempt': {
+      const t = d.tentativo;
+      const provati = s.provati || [];
+      if (provati.some((x) => x.id === t.id)) return s;
+      return { ...s, provati: [...provati, { id: t.id, utente_id: me.id, blocco_id: t.blocco_id, data: t.data, tentativi: Number(t.tentativi), nota: t.nota || '' }] };
+    }
+    case 'deleteAttempt':
+      return { ...s, provati: (s.provati || []).filter((x) => x.id !== d.id) };
+    case 'saveProfile':
+      return { ...s, profilo: { ...(s.profilo || {}), ...d.profilo } };
+    case 'logTest': {
+      const test = s.test || [];
+      if (test.some((x) => x.id === d.test.id)) return s;
+      return { ...s, test: [...test, { ...d.test }] };
+    }
+    case 'deleteTest':
+      return { ...s, test: (s.test || []).filter((x) => x.id !== d.id) };
+    case 'logSession': {
+      const sedute = s.sedute || [];
+      if (sedute.some((x) => x.id === d.seduta.id)) return s;
+      return { ...s, sedute: [...sedute, { ...d.seduta }] };
+    }
+    case 'deleteSession':
+      return { ...s, sedute: (s.sedute || []).filter((x) => x.id !== d.id) };
     case 'deleteSend':
       return { ...s, salite: s.salite.filter((x) => !(x.id === d.id && (x.utente_id === me.id || me.admin))) };
     case 'saveHolds':
@@ -263,14 +298,16 @@ export function gradoMedioProposto(salite, minimo = 2) {
 
 /**
  * Copia delle salite di un blocco con `ripetizione: true` su tutte tranne la prima di ogni utente.
- * La prima è la più vecchia; a parità di giorno, una con i tentativi è sempre una ripetizione.
+ * Dalla 1.5.0 lo dice la salita stessa (tipo). Per quelle di prima: la prima è la più vecchia e, a parità
+ * di giorno, una con i tentativi è sempre una ripetizione (nella 1.4.0 li avevano solo le ripetizioni).
  */
 export function segnaRipetizioni(salite) {
+  const eRip = (sl) => (sl.tipo ? sl.tipo === 'ripetizione' : !!sl.tentativi);
   const ordine = (a, b) => String(a.data).localeCompare(String(b.data))
-    || (a.tentativi ? 1 : 0) - (b.tentativi ? 1 : 0) || String(a.id).localeCompare(String(b.id));
+    || (eRip(a) ? 1 : 0) - (eRip(b) ? 1 : 0) || String(a.id).localeCompare(String(b.id));
   const visti = new Set();
   return [...salite].sort(ordine).map((sl) => {
-    const ripetizione = visti.has(sl.utente_id);
+    const ripetizione = sl.tipo ? sl.tipo === 'ripetizione' : visti.has(sl.utente_id);
     visti.add(sl.utente_id);
     return { ...sl, ripetizione };
   });
@@ -286,6 +323,14 @@ export function deriva(s, me) {
     salitePerBlocco.get(sl.blocco_id).push(sl);
   }
   const mieiProgetti = new Set(s.progetti.filter((p) => me && p.utente_id === me.id).map((p) => p.blocco_id));
+  const provatiPerBlocco = new Map();
+  for (const t of s.provati || []) {
+    if (!me || t.utente_id !== me.id) continue;
+    if (!provatiPerBlocco.has(t.blocco_id)) provatiPerBlocco.set(t.blocco_id, []);
+    provatiPerBlocco.get(t.blocco_id).push(t);
+  }
+  const difficolta = s.difficolta || {};
+  const livello = s.livello || null;
   const blocchi = s.blocchi.map((b) => {
     const salite = segnaRipetizioni(salitePerBlocco.get(b.id) || []).sort(perDataDesc);
     const scalatori = new Set(salite.map((x) => x.utente_id));
@@ -305,12 +350,309 @@ export function deriva(s, me) {
       gradoEffettivo,
       idxGrado: indiceGrado(gradoEffettivo),
     };
+  }).map((b) => {
+    // Difficoltà vera stimata dal server (se c'è) e fascia per me; le mie salite e i miei tentativi
+    const stima = difficolta[b.id];
+    const d = stima ? stima[0] : (b.idxGrado >= 0 ? b.idxGrado : null);
+    const mie = me ? b.salite.filter((x) => x.utente_id === me.id) : [];
+    return {
+      ...b,
+      d,
+      dSd: stima ? stima[1] : null,
+      fascia: fasciaPerMe(d, livello),
+      provatiMiei: (provatiPerBlocco.get(b.id) || []).sort(perDataDesc),
+      ultimaMia: mie.length ? mie[0].data : '',
+      volteMie: mie.length,
+    };
   });
   return { utenti, prese, blocchi, perId: new Map(blocchi.map((b) => [b.id, b])) };
 }
 
+/* ---------- Livello (stesso modello del server: vedi calcolaLivelli_ in Code.gs) ---------- */
+
+export const VERSIONE_TRAINING = '1.5.0';
+export const PENDENZA = 0.7;
+const P_TENTATIVO_LIMITE = 1 - 0.5 ** (1 / 5);
+/** Limite = θ + Δ: il grado che chiudi una volta su due in 5 buoni tentativi. */
+export const DELTA_LIMITE = Math.log((1 - P_TENTATIVO_LIMITE) / P_TENTATIVO_LIMITE) / PENDENZA;
+const sigmoide = (z) => 1 / (1 + Math.exp(-z));
+export const pFlash = (theta, d) => sigmoide(PENDENZA * (theta - d));
+export const pChiudi = (theta, d, n) => 1 - (1 - pFlash(theta, d)) ** n;
+export const NOMI_FASCE = { volume: 'Volume', duro: 'Duro', limite: 'Limite', oltre: 'Oltre' };
+// Confini delle fasce in distanza θ − d: flash ≥ 70% (volume), ≥ 20% (duro), chiuso in 5 tentativi ≥ 20% (limite)
+const CONFINE_VOLUME = Math.log(0.7 / 0.3) / PENDENZA;
+const CONFINE_DURO = Math.log(0.2 / 0.8) / PENDENZA;
+const CONFINE_LIMITE = Math.log((1 - 0.8 ** (1 / 5)) / 0.8 ** (1 / 5)) / PENDENZA;
+
+/** Fascia di un blocco di difficoltà d per chi ha questo livello (null se manca qualcosa). */
+export function fasciaPerMe(d, livello) {
+  if (!livello || d === null || d === undefined) return null;
+  const x = livello.theta - d;
+  if (x >= CONFINE_VOLUME) return 'volume';
+  if (x >= CONFINE_DURO) return 'duro';
+  if (x >= CONFINE_LIMITE) return 'limite';
+  return 'oltre';
+}
+
+/** Gradi (etichette) che cadono in una fascia, per mostrarli. */
+export function gradiDellaFascia(livello, fascia) {
+  if (!livello) return [];
+  return GRADI.filter((g, i) => fasciaPerMe(i, livello) === fascia);
+}
+
+/** "7A+" e "± ½ grado" dal livello. */
+export function testoLivello(livello) {
+  if (!livello) return null;
+  const i = Math.min(GRADI.length - 1, Math.max(0, Math.round(livello.limite)));
+  const m = Math.max(0.5, Math.round(livello.sd * 2) / 2);
+  const margine = m === 0.5 ? '½' : (Number.isInteger(m) ? String(m) : `${Math.floor(m)}½`);
+  return { grado: GRADI[i], margine: `± ${margine} ${m <= 1 ? 'grado' : 'gradi'}`, punteggio: livello.punteggio, provvisorio: !!livello.provvisorio };
+}
+
+/* ---------- Piano della settimana ---------- */
+
+const msGiorno = 864e5;
+const daISO = (iso) => { const [a, m, g] = iso.split('-').map(Number); return Date.UTC(a, m - 1, g); };
+export const giorniTra = (da, a) => Math.round((daISO(a) - daISO(da)) / msGiorno);
+export function lunediDi(iso) {
+  const t = daISO(iso);
+  const dow = (new Date(t).getUTCDay() + 6) % 7; // 0 = lunedì
+  return new Date(t - dow * msGiorno).toISOString().slice(0, 10);
+}
+export const NOMI_SEDUTA = { A: 'Ripetizioni', B: 'Progetti', C: 'Sfida', S: 'Scarico' };
+const fmtGiorno = new Intl.DateTimeFormat('it-IT', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+/** "sab 27 dic" da "2026-12-27". */
+export function formattaGiorno(iso) {
+  try { return fmtGiorno.format(new Date(daISO(String(iso)))).replace(/\./g, ''); } catch (e) { return String(iso); }
+}
+export const etaDa = (profilo, oggi) => (profilo && profilo.anno_nascita ? Number(oggi.slice(0, 4)) - Number(profilo.anno_nascita) : null);
+
+/**
+ * Che seduta fare oggi. 2 a settimana: Progetti + Ripetizioni (a settimane alterne Sfida al posto delle
+ * Ripetizioni); 3 o più: Progetti, Ripetizioni, Sfida. Cicli di 4 settimane con l'ultima di scarico;
+ * 48 ore (72 dai 40 anni) tra due sedute dure; con un infortunio in corso solo ripetizioni facili.
+ */
+export function pianoOggi({ profilo = null, sedute = [], oggi }) {
+  const n = Math.min(7, Math.max(1, Number(profilo && profilo.sedute_settimana) || 2));
+  const ordinate = [...sedute].sort((a, b) => String(a.data).localeCompare(String(b.data)));
+  const lunOggi = lunediDi(oggi);
+  const primo = ordinate.length ? lunediDi(ordinate[0].data) : lunOggi;
+  const settimana = Math.max(0, Math.floor(giorniTra(primo, lunOggi) / 7));
+  const settimanaCiclo = (settimana % 4) + 1;
+  const scarico = settimanaCiclo === 4;
+  const fatte = ordinate.filter((s) => s.data >= lunOggi && s.data <= oggi);
+  const oggiFatta = fatte.some((s) => s.data === oggi);
+  let sequenza;
+  if (n <= 1) sequenza = ['B'];
+  else if (n === 2) sequenza = settimana % 2 === 0 ? ['B', 'A'] : ['B', 'C'];
+  else sequenza = ['B', 'A', 'C', ...Array(n - 3).fill('A')];
+  const resto = [...sequenza];
+  for (const s of fatte) {
+    const i = resto.indexOf(s.tipo);
+    if (i >= 0) resto.splice(i, 1);
+  }
+  const eta = etaDa(profilo, oggi);
+  const recupero = eta !== null && eta >= 40 ? 3 : 2; // giorni
+  const dure = ordinate.filter((s) => (s.tipo === 'B' || s.tipo === 'C' || s.dita) && s.data <= oggi);
+  const ultimaDura = dure.length ? dure[dure.length - 1].data : null;
+  const giorniDallaDura = ultimaDura ? giorniTra(ultimaDura, oggi) : Infinity;
+  const base = { settimanaCiclo, scarico, sequenza, fatte: fatte.map((s) => s.tipo), oggiFatta, recupero };
+
+  if (profilo && profilo.infortunio_attuale) {
+    return { ...base, tipo: 'A', dita: false, motivo: 'Hai un infortunio in corso: solo ripetizioni facili, niente trave né pan Güllich. Se fa male, senti un fisioterapista.' };
+  }
+  if (scarico) {
+    return { ...base, tipo: 'S', dita: false, motivo: 'Settimana di scarico (4 di 4): stessa intensità, metà volume. Il corpo si adatta adesso.' };
+  }
+  if (!resto.length) {
+    return { ...base, tipo: 'A', dita: false, motivo: 'Hai già fatto le sedute della settimana: se vuoi, ripetizioni leggere.' };
+  }
+  let tipo = resto[0];
+  if ((tipo === 'B' || tipo === 'C') && giorniDallaDura < recupero) {
+    const dopo = recupero - giorniDallaDura;
+    const motivo = `Seduta dura ${giorniDallaDura === 0 ? 'oggi' : giorniDallaDura === 1 ? 'ieri' : `${giorniDallaDura} giorni fa`}: `
+      + `servono ${recupero * 24} ore. ${NOMI_SEDUTA[tipo]} tra ${dopo} ${dopo === 1 ? 'giorno' : 'giorni'}; oggi, se vuoi, ripetizioni leggere.`;
+    return { ...base, tipo: 'A', dita: false, motivo, rimandata: tipo };
+  }
+  return { ...base, tipo, dita: tipo === 'A' || tipo === 'C', motivo: '' };
+}
+
+/* ---------- La seduta: riscaldamento, termometro, parte principale ---------- */
+
+export const SEDUTE_INFO = {
+  A: { titolo: 'Ripetizioni', sotto: 'Volume e tecnica', regola: 'Al massimo 2 tentativi per blocco, uno ogni 3–4 minuti.' },
+  B: { titolo: 'Progetti', sotto: 'Riscaldamento lungo e limite', regola: '4–5 tentativi buoni per blocco, 3–5 minuti tra uno e l\'altro, 5–10 tra un blocco e l\'altro. Smetti quando i tentativi peggiorano.' },
+  C: { titolo: 'Sfida', sotto: 'Blocchi nuovi per te', regola: 'Tre tentativi buoni per blocco, poi segna com\'è andata.' },
+  S: { titolo: 'Scarico', sotto: 'Metà volume, niente di duro', regola: 'Solo blocchi che chiudi al primo colpo, con calma.' },
+};
+const QUANTI = {
+  A: { piena: 15, stanco: 10, esplosivo: 15 },
+  S: { piena: 8, stanco: 6, esplosivo: 8 },
+  B: { piena: 3, stanco: 2, esplosivo: 2 },
+  C: { piena: 5, stanco: 3, esplosivo: 4 },
+};
+
+/** Versione della seduta dalla forma (1–5) e dal termometro (tentativi) rispetto al solito. */
+export function versioneConsigliata({ forma, termometro, solito }) {
+  const peggio = termometro && solito ? termometro - solito : 0;
+  if ((forma && forma <= 2) || peggio >= 2) return 'stanco';
+  if (forma === 3 || peggio === 1) return 'esplosivo';
+  return 'piena';
+}
+export const VERSIONI = {
+  piena: { nome: 'In forma', testo: 'La seduta prevista.' },
+  stanco: { nome: 'Stanco', testo: 'Un terzo di volume in meno.' },
+  esplosivo: { nome: 'Poco esplosivo', testo: 'Stessa durata, un grado in meno al massimo.' },
+};
+
+/** Tentativi abituali sul termometro: la mediana delle ultime 5 sedute che lo hanno. */
+export function termometroSolito(sedute) {
+  const v = [...sedute].filter((s) => s.termometro).sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 5).map((s) => Number(s.termometro)).sort((a, b) => a - b);
+  return v.length ? v[Math.floor(v.length / 2)] : null;
+}
+
+function mescola(arr, caso) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(caso() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+/**
+ * Compone la seduta per chi ha questo livello. Restituisce gli id dei blocchi del riscaldamento, del
+ * termometro e della parte principale. Senza livello parte da un limite di 6B.
+ */
+export function componiSeduta({ tipo, versione = 'piena', der, livello, caso = Math.random }) {
+  const theta = livello ? livello.theta : 6 - DELTA_LIMITE;
+  const utili = der.blocchi.filter((b) => b.prese.length && !b.preseMancanti && b.d !== null);
+  const pf = (b) => pFlash(theta, b.d);
+  const facili = utili.filter((b) => pf(b) >= 0.85).sort((a, b) => a.d - b.d || (b.salitoDaMe ? 1 : 0) - (a.salitoDaMe ? 1 : 0));
+  // Riscaldamento: 5 blocchi facili a gradini, poi (Progetti e Sfida) 2 un po' più seri
+  const riscaldamento = [];
+  if (facili.length) {
+    const passi = Math.min(5, facili.length);
+    for (let i = 0; i < passi; i++) riscaldamento.push(facili[Math.round((i * (facili.length - 1)) / Math.max(1, passi - 1))].id);
+  }
+  if (tipo === 'B' || tipo === 'C') {
+    const medi = mescola(utili.filter((b) => pf(b) >= 0.6 && pf(b) < 0.85 && !riscaldamento.includes(b.id)), caso).sort((a, b) => a.d - b.d);
+    riscaldamento.push(...medi.slice(0, 2).map((b) => b.id));
+  }
+  const unici = [...new Set(riscaldamento)];
+  // Termometro: il blocco della fascia volume che hai rifatto più volte
+  const volume = utili.filter((b) => pf(b) >= 0.7 && b.salitoDaMe);
+  const termometro = volume.length ? [...volume].sort((a, b) => b.volteMie - a.volteMie || a.d - b.d)[0].id : null;
+
+  const n = (QUANTI[tipo] || QUANTI.A)[versione] || QUANTI[tipo].piena;
+  let principale = [];
+  if (tipo === 'A' || tipo === 'S') {
+    const soglia = tipo === 'S' ? 0.8 : (versione === 'esplosivo' ? 0.8 : 0.7);
+    const fatti = mescola(utili.filter((b) => !b.in_apertura && b.salitoDaMe && pf(b) >= soglia && b.id !== termometro), caso)
+      .sort((a, b) => String(a.ultimaMia).localeCompare(String(b.ultimaMia)));
+    const nuovi = mescola(utili.filter((b) => !b.in_apertura && !b.salitoDaMe && pf(b) >= soglia), caso);
+    principale = [...fatti, ...nuovi].slice(0, n).map((b) => b.id);
+  } else if (tipo === 'B') {
+    const nelLimite = utili.filter((b) => !b.salitoDaMe && pf(b) < 0.2 && pChiudi(theta, b.d, 5) >= 0.2);
+    const priorita = (b) => (b.progetto ? 0 : b.provatiMiei.length ? 1 : b.in_apertura ? 3 : 2);
+    let scelti = mescola(nelLimite, caso).sort((a, b) => priorita(a) - priorita(b));
+    if (versione === 'esplosivo') scelti = scelti.filter((b) => pChiudi(theta, b.d, 5) >= 0.35).concat(scelti.filter((b) => pChiudi(theta, b.d, 5) < 0.35));
+    principale = scelti.slice(0, n).map((b) => b.id);
+  } else if (tipo === 'C') {
+    const mai = utili.filter((b) => !b.salitoDaMe && !b.provatiMiei.length);
+    const bersaglio = versione === 'esplosivo' ? 0.6 : 0.5;
+    const scelti = mescola(mai, caso).sort((a, b) => Math.abs(pChiudi(theta, a.d, 3) - bersaglio) - Math.abs(pChiudi(theta, b.d, 3) - bersaglio));
+    principale = scelti.slice(0, n).sort((a, b) => a.d - b.d).map((b) => b.id);
+  }
+  return { riscaldamento: unici.filter((id) => !principale.includes(id)), termometro, principale };
+}
+
+/* ---------- Dita: trave, pinza, pan Güllich ---------- */
+
+export const percentualeTest = (t) => (t && t.peso_corpo ? Math.round(((Number(t.peso_corpo) + Number(t.zavorra || 0)) / Number(t.peso_corpo)) * 100) : null);
+
+export const PROTOCOLLI = {
+  'test-sosp20': {
+    attrezzo: 'Beastmaker 1000', nome: 'Test di forza', tipoTest: 'sosp20',
+    istruzioni: ['Tacca da 20 mm, mezza arcuata, due braccia: 7 secondi appeso.', 'Parti dal peso del corpo e aggiungi zavorra (o togli peso) a ogni prova: 4–8 prove, 2 minuti di recupero.', 'Annota il carico più alto che tieni per 7 secondi pieni.'],
+    timer: { lavoro: 7, riposo: 120, round: 6, preparazione: 10 },
+  },
+  'bm1000-rip': {
+    attrezzo: 'Beastmaker 1000', nome: 'Ripetute 7:3',
+    istruzioni: ['Tacca grande, buchi da 3 profondi, svaso: 6 × (7 secondi appeso, 3 fermo) per presa.', '3 minuti tra una presa e l\'altra, fino a 3 giri.', 'Se è troppo, tieni un piede sul muro.'],
+    timer: { lavoro: 7, riposo: 3, round: 6, preparazione: 10 },
+  },
+  'bm1000-max': {
+    attrezzo: 'Beastmaker 1000', nome: 'Sospensioni massime',
+    istruzioni: ['Tacca da 20 mm, mezza arcuata: 10 secondi, con un margine di 3 (dovresti poterne tenere 13).', '3–5 serie, 3 minuti di recupero. Mai più di 2 kg in più alla volta.', 'Se le dita si muovono la serie è finita: niente riprese.'],
+    timer: { lavoro: 10, riposo: 180, round: 5, preparazione: 10 },
+  },
+  'bm2000-rip': {
+    attrezzo: 'Beastmaker 2000', nome: 'Ripetute 7:3',
+    istruzioni: ['Tacca piccola, bidito davanti, svasi senza pollice: 6 × (7 secondi appeso, 3 fermo) per presa.', '2–3 minuti tra una presa e l\'altra, fino a 3 giri.'],
+    timer: { lavoro: 7, riposo: 3, round: 6, preparazione: 10 },
+  },
+  pinza: {
+    attrezzo: 'Allena-pinza', nome: 'Pinza', tipoTest: 'pinza',
+    istruzioni: ['Una volta ogni tanto il test: il carico più alto che sollevi per 7 secondi, per braccio.', 'Allenamento: 5 × 10 secondi al 90% di quel carico per braccio, alternando le braccia; 3 minuti tra le serie.', 'Braccio dritto, si spinge con le gambe.'],
+    timer: { lavoro: 10, riposo: 30, round: 10, preparazione: 10 },
+  },
+  'campus-3': {
+    attrezzo: 'Pan Güllich', nome: 'Listello da 3 cm',
+    istruzioni: ['Prima almeno 20 minuti di arrampicata.', 'Scale (1-2-3…) e scale lunghe (1-3-5…), mano aperta o semiarcuata, mai arcuata; niente discese.', '8–12 serie, 2 minuti di recupero, al massimo 40 minuti. Smetti dopo due serie che peggiorano.', 'Dopo, 2 giorni senza dita.'],
+    timer: { lavoro: 10, riposo: 120, round: 10, preparazione: 10 },
+  },
+  'campus-2': {
+    attrezzo: 'Pan Güllich', nome: 'Listello da 2 cm',
+    istruzioni: ['Come sul 3 cm, solo dopo almeno 4 sedute sul 3 cm.', 'Scale e scale lunghe, mai mano arcuata, niente discese; 8–12 serie, 2 minuti di recupero.', 'Dopo, 2 giorni senza dita.'],
+    timer: { lavoro: 10, riposo: 120, round: 10, preparazione: 10 },
+  },
+};
+
+/**
+ * Protocolli per le dita proponibili oggi, con i requisiti (grado limite, test, anni) e i limiti di
+ * frequenza: al massimo 2 sedute di dita a settimana, 48 ore tra due, pan Güllich una volta a settimana.
+ */
+export function protocolliDita({ profilo = null, livello = null, test = [], sedute = [], oggi }) {
+  if (profilo && profilo.infortunio_attuale) return { proposti: [], bloccati: [], motivo: 'Con un infortunio in corso niente dita.' };
+  const L = livello ? Math.round(livello.limite) : null;
+  const anni = Number(profilo && profilo.anni_arrampicata) || 0;
+  const conDita = sedute.filter((s) => s.dita && s.data <= oggi);
+  const ultimi7 = conDita.filter((s) => giorniTra(s.data, oggi) < 7);
+  const ultima = conDita.length ? conDita.map((s) => s.data).sort().pop() : null;
+  const campusSett = ultimi7.filter((s) => String(s.dita).startsWith('campus')).length;
+  const ultimoCampus = conDita.filter((s) => String(s.dita).startsWith('campus')).map((s) => s.data).sort().pop();
+  const sedute3 = conDita.filter((s) => s.dita === 'campus-3').length;
+  const sosp = test.filter((t) => t.tipo === 'sosp20').sort((a, b) => String(b.data).localeCompare(String(a.data)))[0];
+  const perc = percentualeTest(sosp);
+  const testScaduto = !sosp || giorniTra(sosp.data, oggi) > 56;
+  let motivo = '';
+  if (ultimi7.length >= 2) motivo = 'Hai già fatto 2 sedute di dita negli ultimi 7 giorni.';
+  else if (ultima && giorniTra(ultima, oggi) < 2) motivo = 'Servono 48 ore tra due sedute di dita.';
+  if (motivo) return { proposti: [], bloccati: [], motivo };
+
+  const req = {
+    'test-sosp20': [L !== null && L >= 6, 'dal 6B'],
+    'bm1000-rip': [L !== null && L >= 6, 'dal 6B'],
+    'bm1000-max': [perc !== null && perc >= 100, 'dopo un test in cui tieni 7 s a peso corporeo sul 20 mm'],
+    'bm2000-rip': [L !== null && L >= 9, 'dal 6C+'],
+    pinza: [L !== null && L >= 7, 'dal 6B+'],
+    'campus-3': [L !== null && L >= 10 && anni >= 2 && campusSett === 0 && (!ultimoCampus || giorniTra(ultimoCampus, oggi) >= 3), 'dal 7A, con almeno 2 anni di arrampicata, una volta a settimana'],
+    'campus-2': [L !== null && L >= 11 && anni >= 2 && sedute3 >= 4 && campusSett === 0 && (!ultimoCampus || giorniTra(ultimoCampus, oggi) >= 3), 'dal 7A+, dopo 4 sedute sul 3 cm'],
+  };
+  const ordine = [...(testScaduto ? ['test-sosp20'] : []), 'campus-2', 'campus-3', 'bm1000-max', 'bm2000-rip', 'bm1000-rip', 'pinza'];
+  const proposti = [];
+  const bloccati = [];
+  for (const id of Object.keys(PROTOCOLLI)) {
+    const [ok, requisito] = req[id];
+    if (!ok) bloccati.push({ id, requisito });
+  }
+  for (const id of ordine) if (req[id][0]) proposti.push(id);
+  // Il 2 cm sostituisce il 3 cm; il test si propone solo quando serve
+  const finali = proposti.filter((id) => !(id === 'campus-3' && proposti.includes('campus-2')));
+  const zavorra = sosp && perc !== null ? Math.round((0.85 * (Number(sosp.peso_corpo) + Number(sosp.zavorra || 0)) - Number(sosp.peso_corpo)) * 2) / 2 : null;
+  return { proposti: finali, bloccati, motivo: '', testScaduto, percentuale: perc, zavorraMax: zavorra };
+}
+
 export const FILTRI_DEFAULT = Object.freeze({
-  testo: '', gradoMin: '', gradoMax: '', tracciatore: '', stato: 'tutti', soloBenchmark: false, ordina: 'data',
+  testo: '', gradoMin: '', gradoMax: '', tracciatore: '', stato: 'tutti', soloBenchmark: false, ordina: 'data', fascia: '',
 });
 
 export const ORDINAMENTI = {
@@ -327,11 +669,14 @@ export function filtraBlocchi(blocchi, f) {
   const min = f.gradoMin ? indiceGrado(f.gradoMin) : -Infinity;
   const max = f.gradoMax ? indiceGrado(f.gradoMax) : Infinity;
   const conIntervallo = !!(f.gradoMin || f.gradoMax);
+  // Filtro per fascia solo se il livello c'è (se no nessun blocco ha una fascia e sparirebbe tutto)
+  const conFasce = !!f.fascia && blocchi.some((b) => b.fascia);
   const out = blocchi.filter((b) => {
     if (testo && !normalizzaTesto(b.nome).includes(testo)) return false;
     if (conIntervallo && b.idxGrado < 0) return false; // grado da definire: fuori da ogni intervallo
     if (b.idxGrado < min || b.idxGrado > max) return false;
     if (f.tracciatore && b.tracciatore_id !== f.tracciatore) return false;
+    if (conFasce && b.fascia !== f.fascia) return false;
     if (f.soloBenchmark && !b.benchmark) return false;
     // I progetti in via di apertura hanno la loro sezione; negli obiettivi personali restano visibili
     if (f.stato === 'in-apertura') { if (!b.in_apertura) return false; } else if (b.in_apertura && f.stato !== 'obiettivi') return false;
@@ -353,7 +698,7 @@ export function filtraBlocchi(blocchi, f) {
 
 /** Quanti filtri "avanzati" (grado, tracciatore) sono attivi. */
 export function contaFiltriAvanzati(f) {
-  return (f.gradoMin ? 1 : 0) + (f.gradoMax ? 1 : 0) + (f.tracciatore ? 1 : 0);
+  return (f.gradoMin ? 1 : 0) + (f.gradoMax ? 1 : 0) + (f.tracciatore ? 1 : 0) + (f.fascia ? 1 : 0);
 }
 
 /** Statistiche di un utente: storico, blocchi saliti per grado, benchmark per grado. */

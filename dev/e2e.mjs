@@ -265,8 +265,12 @@ try {
     assert.equal(await p.valuta(`document.activeElement === document.querySelector('#dlg-salita button[value=ok]')`), true,
       'all\'apertura il focus è su Salva salita');
     assert.equal(await p.valuta(`document.querySelector('#dlg-salita [name=grado_proposto]').value`), '6B', 'grado proposto = quello del blocco');
-    await p.valuta(`document.querySelector('#dlg-salita [name=flash]').checked = true`);
+    assert.ok(await p.valuta(`document.querySelector('#dlg-salita [data-campo=flash]').hidden && !document.querySelector('#dlg-salita [data-campo=tentativi]').hidden`),
+      'server 1.5.0: la tendina dei tentativi al posto della spunta Flash');
     await imposta('#dlg-salita [name=grado_proposto]', '6B+');
+    await clic('#dlg-salita button[value=ok]');
+    assert.equal(await testo('#dlg-salita .errori'), 'Scegli in quanti tentativi.');
+    await imposta('#dlg-salita [name=tentativi]', '1');
     await clic('#dlg-salita button[value=ok]');
     await attendi(`document.querySelector('.festa .festa-gatto')?.textContent === '😻'`, { timeout: 1500, messaggio: 'festa (flash)' });
     await scatta('07a-festa');
@@ -305,7 +309,7 @@ try {
     assert.equal(await testo('.elenco-salite .badge.rifatto'), '🔁 3 tentativi');
     await codaVuota();
     const mie = righe(await dbMock(), 'salite').filter((x) => x[2] === nuovoId);
-    assert.deepEqual(mie.map((x) => [x[4], x[7] || '']).sort(), [['FALSE', '3'], ['TRUE', '']], 'la prima resta flash, la ripetizione ha i tentativi');
+    assert.deepEqual(mie.map((x) => [x[4], x[7] || '']).sort(), [['FALSE', '3'], ['TRUE', '1']], 'la prima resta flash (1 tentativo), la ripetizione ha i suoi tentativi');
     await pausa(200);
     await scatta('07c-blocco-rifatto');
     // Nel diario: la ripetizione di oggi, segnata 🔁, e il conteggio nella giornata
@@ -327,6 +331,7 @@ try {
     await attendi(`!!document.querySelector('[data-azione=salita]')`, { messaggio: 'Segna salita su bdemo3' });
     await clic('[data-azione=salita]');
     await attendi(`document.querySelector('#dlg-salita').open`);
+    await imposta('#dlg-salita [name=tentativi]', '2');
     await clic('#dlg-salita button[value=ok]');
     await attendi(`!!document.querySelector('.festa.bench .festa-corona')`, { timeout: 1500, messaggio: 'festa del benchmark' });
     assert.equal(await testo('.festa.bench .festa-gatto'), '😼');
@@ -414,6 +419,7 @@ try {
     await clic('[data-azione=salita]');
     await attendi(`document.querySelector('#dlg-salita').open`);
     await imposta('#dlg-salita [name=grado_proposto]', '6C+');
+    await imposta('#dlg-salita [name=tentativi]', '3');
     await clic('#dlg-salita button[value=ok]');
     await attendi(`!!document.querySelector('[data-azione=mie-salite]')`, { messaggio: 'salita segnata' });
     // Concludi: un passo solo, col nome e col grado proposto già pronti
@@ -639,10 +645,104 @@ try {
     await vai('#/profilo');
   });
 
-  await passo('training: tabata impostabile, solo timer di base, blocchi a scelta, timer fino alla fine', async () => {
+  await passo('training: profilo atleta, livello, seduta con termometro e forma, blocchi segnati, dita nel Timer', async () => {
     await vai('#/training');
-    await attendi(`document.querySelectorAll('.campo-num').length === 4`);
+    await attendi(`!!document.querySelector('.training')`);
     assert.equal(await p.valuta(`document.querySelector('#barra-tab a[aria-current=page]').dataset.tab`), 'training');
+    assert.ok(await p.valuta(`!!document.querySelector('.livello-card .livello-grado')`), 'livello calcolato dal server');
+    await scatta('11a-training');
+    // Profilo atleta: privato, si salva subito
+    await clic('[data-azione=atleta]');
+    await attendi(`document.querySelector('#dlg-atleta').open`);
+    assert.equal(await p.valuta(`document.querySelector('#dlg-atleta [name=grado_dichiarato]').options.length > 10`), true);
+    await imposta('#dlg-atleta [name=anno_nascita]', '1990');
+    await imposta('#dlg-atleta [name=peso]', '70');
+    await imposta('#dlg-atleta [name=anni_arrampicata]', '6');
+    await imposta('#dlg-atleta [name=sedute_settimana]', '3');
+    await imposta('#dlg-atleta [name=grado_dichiarato]', '7A');
+    await clic('#dlg-atleta button[value=ok]');
+    await attendi(`document.querySelector('#t-atleta') && document.querySelector('#t-atleta').parentElement.textContent.includes('70 kg')`, { messaggio: 'profilo salvato' });
+    // Test di forza
+    await clic('[data-azione=nuovo-test]');
+    await attendi(`document.querySelector('#dlg-test').open`);
+    assert.equal(await p.valuta(`document.querySelector('#dlg-test [name=peso_corpo]').value`), '70', 'peso dal profilo');
+    await imposta('#dlg-test [name=zavorra]', '14');
+    await clic('#dlg-test button[value=ok]');
+    await attendi(`[...document.querySelectorAll('.lista-sedute li')].some((li) => li.textContent.includes('120%'))`, { messaggio: 'test salvato: 120%' });
+    // Seduta: si parte dalla proposta del giorno, qui Ripetizioni
+    await clic('[data-azione=inizia][data-tipo=A]');
+    await attendi(`!!document.querySelector('.seduta')`);
+    assert.ok(await conta('.seduta .lista-seduta li') >= 1, 'riscaldamento');
+    await clic('.seduta [data-azione=riscaldato]');
+    await clic('[data-azione=vai-termometro]');
+    await attendi(`!!document.querySelector('.forma')`);
+    if (await conta('#sel-termometro')) await imposta('#sel-termometro', '2');
+    await clic('[data-azione=forma][data-valore="2"]');
+    await attendi(`document.querySelector('input[name=versione][value=stanco]')?.checked`, { messaggio: 'forma 2 → versione "stanco" consigliata' });
+    await scatta('11b-termometro');
+    await clic('[data-azione=vai-principale]');
+    await attendi(`document.querySelectorAll('.lista-seduta.principale li').length >= 1`, { messaggio: 'parte principale' });
+    const primo = await p.valuta(`document.querySelector('.lista-seduta.principale [data-azione=esito]').dataset.id`);
+    await imposta(`[data-tentativi="${primo}"]`, '2');
+    await clic(`[data-azione=esito][data-ok="1"][data-id="${primo}"]`);
+    await attendi(`!!document.querySelector('.lista-seduta.principale .esito.ok')`, { messaggio: 'blocco segnato' });
+    // Dita: il protocollo si apre nel Timer con i suoi tempi, e si torna alla seduta
+    await attendi(`!!document.querySelector('.dita-card')`);
+    await scatta('11c-seduta');
+    if (await conta('[data-azione=apri-timer]')) {
+      await clic('[data-azione=apri-timer]');
+      await attendi(`location.hash === '#/timer' && document.querySelectorAll('.campo-num').length === 4`);
+      const imp = await p.valuta(`JSON.parse(localStorage.getItem('cb.training'))`);
+      assert.ok(imp.lavoro === 7 || imp.lavoro === 10, `tempi del protocollo nel Timer: ${JSON.stringify(imp)}`);
+      await vai('#/training');
+      await attendi(`!!document.querySelector('.seduta .dita-card')`, { messaggio: 'la seduta è ancora lì' });
+      await clic('[data-azione=dita-fatta]');
+    }
+    await clic('[data-azione=fine-seduta]');
+    await attendi(`!document.querySelector('.seduta') && document.querySelectorAll('.lista-sedute li').length >= 2`, { messaggio: 'seduta salvata' });
+    await codaVuota();
+    const db = await dbMock();
+    const sedute = righe(db, 'sedute');
+    assert.equal(sedute.length, 1);
+    assert.equal(sedute[0][3], 'A');
+    assert.equal(sedute[0][4], 'stanco');
+    assert.equal(righe(db, 'profili').length, 1);
+    assert.equal(righe(db, 'test_forza').length, 1);
+    const salitaRip = righe(db, 'salite').find((x) => x[2] === primo && x[8]);
+    assert.ok(salitaRip && ['prima', 'ripetizione'].includes(salitaRip[8]) && salitaRip[7] === '2', 'salita segnata coi tentativi e il tipo');
+    await p.valuta(`localStorage.removeItem('cb.training'); localStorage.removeItem('cb.training.blocchi'); true`);
+  });
+
+  await passo('provato e non chiuso: dalla pagina del blocco, privato, nel diario', async () => {
+    // un blocco che non ho ancora salito
+    await vai('#/blocchi');
+    await attendi(`document.querySelectorAll('.lista-blocchi .voce').length >= 1`);
+    const libero = await p.valuta(`(() => { const v = [...document.querySelectorAll('.lista-blocchi .voce')].find((x) => !x.textContent.includes('Salito')); return v ? v.getAttribute('href') : null; })()`);
+    assert.ok(libero, 'serve un blocco non salito');
+    await vai(libero);
+    await attendi(`!!document.querySelector('[data-azione=provato]')`, { messaggio: 'pulsante provato' });
+    await clic('[data-azione=provato]');
+    await attendi(`document.querySelector('#dlg-provato').open`);
+    await imposta('#dlg-provato [name=tentativi]', '4');
+    await imposta('#dlg-provato [name=nota]', 'il lancio no');
+    await clic('#dlg-provato button[value=ok]');
+    await attendi(`!document.querySelector('#dlg-provato').open`);
+    await clic('[data-azione=espandi]');
+    await attendi(`!!document.querySelector('.badge.provato')`, { messaggio: 'i miei tentativi nei dettagli' });
+    assert.match(await testo('.badge.provato'), /4 tentativi/);
+    await vai('#/profilo');
+    await attendi(`document.querySelector('.profilo')`);
+    assert.ok(await p.valuta(`!!document.querySelector('.riga-livello')`), 'livello nel riepilogo');
+    await clic('#tab-diario');
+    await attendi(`!!document.querySelector('#pan-diario li.provato')`, { messaggio: 'provato nel diario' });
+    await scatta('11d-diario-provato');
+    await clic('#tab-riepilogo');
+  });
+
+  await passo('timer: tabata impostabile, solo timer di base, blocchi a scelta, timer fino alla fine', async () => {
+    await vai('#/timer');
+    await attendi(`document.querySelectorAll('.campo-num').length === 4`);
+    assert.equal(await p.valuta(`document.querySelector('#barra-tab a[aria-current=page]').dataset.tab`), 'timer');
     assert.equal(await p.valuta(`document.querySelector('#tb-blocchi').checked`), false, 'di base niente blocchi');
     assert.equal(await conta('.proposti li'), 0, 'nessun blocco proposto finché l\'interruttore è spento');
     assert.match(await testo('#durata'), /4:00/, 'di base 20"/10" × 8 + 10" di preparazione');

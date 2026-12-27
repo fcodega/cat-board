@@ -19,7 +19,7 @@
  * Tutti i permessi sono verificati qui, non solo nell'interfaccia.
  */
 
-const VERSIONE = '1.4.0';
+const VERSIONE = '1.5.0';
 
 const SESSIONE_GIORNI = 180;              // durata del login sul telefono
 const MAX_TENTATIVI = 5;                  // PIN sbagliati per nome prima del blocco temporaneo
@@ -48,9 +48,25 @@ const SCHEMI = {
   },
   progetti: { colonne: ['utente_id', 'blocco_id', 'aggiunto_il'], tipi: {} },
   salite: {
-    // tentativi: solo nelle ripetizioni (il blocco era già salito), vuoto nella prima salita
-    colonne: ['id', 'utente_id', 'blocco_id', 'data', 'flash', 'grado_proposto', 'nota', 'tentativi'],
+    // tipo: 'prima' o 'ripetizione' (vuoto nelle salite segnate prima della 1.5.0: lo si ricava dall'ordine).
+    // tentativi: da 1 a 5 ("5 o più"); nella prima salita 1 = flash.
+    colonne: ['id', 'utente_id', 'blocco_id', 'data', 'flash', 'grado_proposto', 'nota', 'tentativi', 'tipo'],
     tipi: { data: 'data', flash: 'bool', tentativi: 'num' },
+  },
+  // Dati personali: ognuno legge e scrive solo i suoi (nemmeno l'admin vede quelli degli altri nell'app)
+  provati: { colonne: ['id', 'utente_id', 'blocco_id', 'data', 'tentativi', 'nota'], tipi: { data: 'data', tentativi: 'num' } },
+  profili: {
+    colonne: ['utente_id', 'anno_nascita', 'sesso', 'peso', 'altezza', 'apertura', 'anni_arrampicata', 'anni_allenamento',
+      'sedute_settimana', 'infortunio_attuale', 'infortuni_passati', 'obiettivo', 'grado_dichiarato', 'aggiornato_il'],
+    tipi: { anno_nascita: 'num', peso: 'num', altezza: 'num', apertura: 'num', anni_arrampicata: 'num', anni_allenamento: 'num', sedute_settimana: 'num' },
+  },
+  test_forza: {
+    colonne: ['id', 'utente_id', 'data', 'tipo', 'peso_corpo', 'zavorra', 'braccio', 'nota'],
+    tipi: { data: 'data', peso_corpo: 'num', zavorra: 'num' },
+  },
+  sedute: {
+    colonne: ['id', 'utente_id', 'data', 'tipo', 'versione', 'forma', 'termometro', 'dita', 'blocchi', 'durata_min', 'note'],
+    tipi: { data: 'data', forma: 'num', termometro: 'num', blocchi: 'num', durata_min: 'num' },
   },
 };
 
@@ -64,6 +80,13 @@ const SCRITTURE = {
   deleteSend: deleteSend_,
   saveHolds: saveHolds_,
   setBenchmark: setBenchmark_,
+  logAttempt: logAttempt_,
+  deleteAttempt: deleteAttempt_,
+  saveProfile: saveProfile_,
+  logTest: logTest_,
+  deleteTest: deleteTest_,
+  logSession: logSession_,
+  deleteSession: deleteSession_,
 };
 
 // Gestione degli utenti dall'app (solo admin). Non passano mai dal batch: il PIN non deve finire
@@ -75,6 +98,7 @@ const GESTIONE_UTENTI = {
 
 // Cache delle tabelle lette durante UNA richiesta.
 let _tabelle = {};
+let _inLock = false;
 
 /* ==========================================================================
  * Endpoint
@@ -267,6 +291,7 @@ function leggiTutto_(me) {
   const blocchi = tabella_('blocchi').righe.filter(function (b) { return !b.eliminato; });
   const vivi = {};
   blocchi.forEach(function (b) { vivi[b.id] = true; });
+  const livelli = livelli_(blocchi);
   return {
     prese: tabella_('prese').righe.map(function (p) { return { id: p.id, x: p.x, y: p.y }; }),
     blocchi: blocchi.map(function (b) {
@@ -284,7 +309,7 @@ function leggiTutto_(me) {
       .map(function (s) {
         return {
           id: s.id, utente_id: s.utente_id, blocco_id: s.blocco_id, data: s.data,
-          flash: s.flash, grado_proposto: s.grado_proposto, nota: s.nota, tentativi: s.tentativi || null,
+          flash: s.flash, grado_proposto: s.grado_proposto, nota: s.nota, tentativi: s.tentativi || null, tipo: s.tipo,
         };
       }),
     utenti: tabella_('utenti').righe.map(function (u) {
@@ -292,8 +317,240 @@ function leggiTutto_(me) {
       if (me.admin && !u.salt) p.senza_pin = true; // l'admin vede chi non può ancora entrare
       return p;
     }),
+    // Solo i miei: tentativi non chiusi, profilo, test, sedute di allenamento e livello
+    provati: tabella_('provati').righe
+      .filter(function (r) { return r.utente_id === me.id && vivi[r.blocco_id]; })
+      .map(function (r) { return { id: r.id, utente_id: r.utente_id, blocco_id: r.blocco_id, data: r.data, tentativi: r.tentativi, nota: r.nota }; }),
+    profilo: profiloDi_(me.id),
+    test: tabella_('test_forza').righe
+      .filter(function (r) { return r.utente_id === me.id; })
+      .map(function (r) { return { id: r.id, data: r.data, tipo: r.tipo, peso_corpo: r.peso_corpo, zavorra: r.zavorra, braccio: r.braccio, nota: r.nota }; }),
+    sedute: tabella_('sedute').righe
+      .filter(function (r) { return r.utente_id === me.id; })
+      .map(function (r) {
+        return {
+          id: r.id, data: r.data, tipo: r.tipo, versione: r.versione, forma: r.forma || null, termometro: r.termometro || null,
+          dita: r.dita, blocchi: r.blocchi, durata_min: r.durata_min, note: r.note,
+        };
+      }),
+    livello: livelli.utenti[me.id] || null,
+    difficolta: livelli.blocchi, // pubblica: quanto è duro davvero ogni blocco, uguale per tutti
     versione: VERSIONE, // l'app la usa per sapere cosa accetta il server
   };
+}
+
+function profiloDi_(utenteId) {
+  const r = tabella_('profili').righe.find(function (x) { return x.utente_id === utenteId; });
+  if (!r) return null;
+  const out = {};
+  SCHEMI.profili.colonne.forEach(function (c) { if (c !== 'utente_id') out[c] = r[c]; });
+  return out;
+}
+
+/* ==========================================================================
+ * Livello di ognuno e difficoltà vera dei blocchi
+ *
+ * Modello logistico (Rasch / Bradley–Terry, come il Whole-History Rating): ogni tentativo riesce con
+ * probabilità σ(s·(θ − d)), θ = livello dello scalatore, d = difficoltà del blocco, sulla scala dei gradi
+ * (0 = 4, 10 = 7A...). θ e d si stimano insieme, a giri alterni, con una griglia (niente librerie).
+ * Prove: flash = 1 successo; n tentativi = n−1 fallimenti e un successo; "5 o più" = successo dal 5° al
+ * 10°; provato e non chiuso = n fallimenti. I gradi fanno da punto di partenza: benchmark quasi fissi,
+ * gradi del tracciatore più morbidi, voti di chi lo sale ancora di più. Le salite vecchie contano meno.
+ * Il grado limite è quello che chiudi una volta su due in 5 buoni tentativi.
+ * ======================================================================== */
+
+const MODELLO = {
+  s: 0.7,           // ogni grado Font in più dimezza circa le probabilità di un tentativo
+  kFa: 10,          // "chiuso ma non al flash" o "5 o più" = chiuso entro il 10° tentativo
+  emivita: 180,     // giorni: una salita di 6 mesi fa conta la metà
+  offsetRip: 1,     // nelle ripetizioni conosci già i movimenti: valgono come un grado più facili
+  pesoRip: 0.5,     // e contano la metà
+  min: -3, max: 25, passo: 0.2, giri: 6,
+};
+// Limite = θ + Δ: con p* = 1 − 0,5^(1/5) per tentativo si chiude una volta su due in 5 tentativi
+const DELTA_LIMITE = Math.log((1 - (1 - Math.pow(0.5, 1 / 5))) / (1 - Math.pow(0.5, 1 / 5))) / MODELLO.s;
+
+function logSig_(z) { return z >= 0 ? -Math.log(1 + Math.exp(-z)) : z - Math.log(1 + Math.exp(z)); }
+
+/** Logaritmo della probabilità di una prova, con x = θ − d. */
+function logProva_(x, prova) {
+  const s = MODELLO.s;
+  const lp = logSig_(s * x);
+  const lq = logSig_(-s * x);
+  const k = MODELLO.kFa;
+  switch (prova.e) {
+    case 'ok': return prova.n <= 1 ? lp : (prova.n - 1) * lq + lp;
+    case 'ok5': return 4 * lq + Math.log(Math.max(1e-12, 1 - Math.exp((k - 4) * lq)));
+    case 'ok?': return lq + Math.log(Math.max(1e-12, 1 - Math.exp((k - 1) * lq))); // non flash, tentativi ignoti
+    case 'rip?': return Math.log(Math.max(1e-12, 1 - Math.exp(k * lq))); // ripetizione, tentativi ignoti
+    case 'ko': return prova.n * lq;
+    default: return 0;
+  }
+}
+
+function provaDaTentativi_(n) {
+  if (!n) return { e: 'ok?' };
+  if (n >= 5) return { e: 'ok5' };
+  return { e: 'ok', n: n };
+}
+
+/** Media e deviazione standard a posteriori su una griglia, dato il prior N(μ, σ) e le prove. */
+function posteriore_(mu, sigma, prove, valuta) {
+  const m = MODELLO;
+  let maxLog = -Infinity;
+  const xs = [];
+  const logs = [];
+  for (let x = m.min; x <= m.max + 1e-9; x += m.passo) {
+    let l = -((x - mu) * (x - mu)) / (2 * sigma * sigma);
+    for (let i = 0; i < prove.length; i++) l += valuta(x, prove[i]);
+    xs.push(x);
+    logs.push(l);
+    if (l > maxLog) maxLog = l;
+  }
+  let z = 0; let s1 = 0; let s2 = 0;
+  for (let i = 0; i < xs.length; i++) {
+    const w = Math.exp(logs[i] - maxLog);
+    z += w; s1 += w * xs[i]; s2 += w * xs[i] * xs[i];
+  }
+  const media = s1 / z;
+  return { media: media, sd: Math.sqrt(Math.max(0, s2 / z - media * media)) };
+}
+
+/** Prepara i dati del modello: per ogni salita/tentativo chi, quale blocco, che prova, quando. */
+function datiModello_(blocchiVivi) {
+  const vivi = {};
+  blocchiVivi.forEach(function (b) { vivi[b.id] = b; });
+  const salite = tabella_('salite').righe.filter(function (s) { return vivi[s.blocco_id]; });
+  // Prima salita o ripetizione: dal tipo, o (salite vecchie) dall'ordine per data
+  const ordinate = salite.slice().sort(function (a, b) {
+    return String(a.data).localeCompare(String(b.data))
+      || ((a.tipo === 'ripetizione' || (!a.tipo && a.tentativi) ? 1 : 0) - (b.tipo === 'ripetizione' || (!b.tipo && b.tentativi) ? 1 : 0))
+      || String(a.id).localeCompare(String(b.id));
+  });
+  const visti = {};
+  const eventi = [];
+  ordinate.forEach(function (s) {
+    const chiave = s.utente_id + '|' + s.blocco_id;
+    const rip = s.tipo ? s.tipo === 'ripetizione' : !!visti[chiave];
+    visti[chiave] = true;
+    let prova;
+    if (rip) prova = s.tentativi ? provaDaTentativi_(Number(s.tentativi)) : { e: 'rip?' };
+    else if (s.flash) prova = { e: 'ok', n: 1 };
+    else prova = provaDaTentativi_(Number(s.tentativi) || 0);
+    eventi.push({ u: s.utente_id, b: s.blocco_id, d: s.data, rip: rip, p: prova, voto: rip ? '' : s.grado_proposto });
+  });
+  tabella_('provati').righe.forEach(function (t) {
+    if (!vivi[t.blocco_id] || !t.tentativi) return;
+    eventi.push({ u: t.utente_id, b: t.blocco_id, d: t.data, rip: false, p: { e: 'ko', n: Math.min(Number(t.tentativi), 5) }, voto: '' });
+  });
+  const dichiarati = {};
+  tabella_('profili').righe.forEach(function (p) { if (p.grado_dichiarato) dichiarati[p.utente_id] = p.grado_dichiarato; });
+  return {
+    blocchi: blocchiVivi.map(function (b) { return { id: b.id, g: b.grado, bench: b.benchmark === true }; }),
+    eventi: eventi,
+    dichiarati: dichiarati,
+  };
+}
+
+/** Calcola livelli e difficoltà (puro: niente Sheet, per i test). `oggi` = 'yyyy-mm-dd'. */
+function calcolaLivelli_(dati, oggi) {
+  const m = MODELLO;
+  const giorni = function (d) { return Math.max(0, (Date.parse(oggi) - Date.parse(d)) / 864e5) || 0; };
+  // Prior dei blocchi: grado (benchmark σ 0,5, altrimenti 1) combinato con i voti (σ 1,5)
+  const prior = {};
+  dati.blocchi.forEach(function (b) {
+    const gi = GRADI.indexOf(b.g);
+    prior[b.id] = gi >= 0 ? { mu: gi, sigma: b.bench ? 0.5 : 1.0, graduato: true } : { mu: 8, sigma: 3, graduato: false };
+  });
+  dati.eventi.forEach(function (e) {
+    const vi = GRADI.indexOf(e.voto);
+    const pr = prior[e.b];
+    if (vi < 0 || !pr) return;
+    const v = pr.graduato ? Math.max(pr.mu - 3, Math.min(pr.mu + 3, vi)) : vi;
+    pr.voti = (pr.voti || []).concat([v]);
+  });
+  Object.keys(prior).forEach(function (id) {
+    const pr = prior[id];
+    if (!pr.voti) return;
+    const pv = 1 / (1.5 * 1.5);
+    const p0 = 1 / (pr.sigma * pr.sigma);
+    const somma = pr.voti.reduce(function (a, v) { return a + v; }, 0);
+    pr.mu = (pr.mu * p0 + somma * pv) / (p0 + pr.voti.length * pv);
+    pr.sigma = Math.sqrt(1 / (p0 + pr.voti.length * pv));
+  });
+  // Prior degli scalatori: blocco più duro chiuso nell'ultimo anno ed eventuale grado dichiarato
+  const perUtente = {};
+  const perBlocco = {};
+  dati.eventi.forEach(function (e) {
+    if (!prior[e.b]) return;
+    (perUtente[e.u] = perUtente[e.u] || []).push(e);
+    (perBlocco[e.b] = perBlocco[e.b] || []).push(e);
+  });
+  const utenti = Object.keys(perUtente);
+  Object.keys(dati.dichiarati).forEach(function (u) { if (utenti.indexOf(u) < 0) utenti.push(u); });
+  const theta = {};
+  const priorU = {};
+  utenti.forEach(function (u) {
+    let duro = null;
+    (perUtente[u] || []).forEach(function (e) {
+      if (e.p.e !== 'ko' && !e.rip && giorni(e.d) <= 365) duro = duro === null ? prior[e.b].mu : Math.max(duro, prior[e.b].mu);
+    });
+    const dich = GRADI.indexOf(dati.dichiarati[u] || '');
+    let mu;
+    if (dich >= 0 && duro !== null) mu = Math.max(duro - 2, Math.min(duro + 2, dich)) - DELTA_LIMITE;
+    else if (dich >= 0) mu = dich - DELTA_LIMITE;
+    else if (duro !== null) mu = duro - DELTA_LIMITE;
+    else mu = 6 - DELTA_LIMITE; // nessun dato: limite 6B
+    priorU[u] = { mu: mu, sigma: 2 };
+    theta[u] = { media: mu, sd: 2 };
+  });
+  const diff = {};
+  Object.keys(prior).forEach(function (id) { diff[id] = { media: prior[id].mu, sd: prior[id].sigma }; });
+
+  const valutaU = function (x, e) {
+    return e.w * logProva_(x - diff[e.b].media + (e.rip ? m.offsetRip : 0), e.p);
+  };
+  const valutaB = function (x, e) {
+    return e.wb * logProva_(theta[e.u].media - x + (e.rip ? m.offsetRip : 0), e.p);
+  };
+  dati.eventi.forEach(function (e) {
+    const r = e.rip ? m.pesoRip : 1;
+    e.w = Math.pow(0.5, giorni(e.d) / m.emivita) * r;
+    e.wb = r;
+  });
+  for (let giro = 0; giro < m.giri; giro++) {
+    utenti.forEach(function (u) { theta[u] = posteriore_(priorU[u].mu, priorU[u].sigma, perUtente[u] || [], valutaU); });
+    Object.keys(perBlocco).forEach(function (b) { diff[b] = posteriore_(prior[b].mu, prior[b].sigma, perBlocco[b], valutaB); });
+  }
+  const tondo = function (x) { return Math.round(x * 100) / 100; };
+  const out = { utenti: {}, blocchi: {} };
+  utenti.forEach(function (u) {
+    const t = theta[u];
+    const nEff = (perUtente[u] || []).reduce(function (a, e) { return a + e.w; }, 0);
+    const limite = t.media + DELTA_LIMITE;
+    out.utenti[u] = {
+      theta: tondo(t.media), sd: tondo(t.sd), limite: tondo(limite),
+      punteggio: Math.round(1000 + 50 * (limite - GRADI.indexOf('8A'))),
+      provvisorio: nEff < 5 || t.sd > 1.2,
+      salite: Math.round(nEff * 10) / 10,
+    };
+  });
+  Object.keys(diff).forEach(function (b) { out.blocchi[b] = [tondo(diff[b].media), tondo(diff[b].sd)]; });
+  return out;
+}
+
+/** Livelli con cache: si ricalcolano solo quando cambiano i dati (o il giorno, per l'invecchiamento). */
+function livelli_(blocchiVivi) {
+  const dati = datiModello_(blocchiVivi);
+  const oggi = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const firma = sha256Hex_(VERSIONE + oggi + JSON.stringify(dati));
+  const cache = CacheService.getScriptCache();
+  const chiave = 'livelli_' + firma.slice(0, 40);
+  const inCache = cache.get(chiave);
+  if (inCache) return JSON.parse(inCache);
+  const out = calcolaLivelli_(dati, oggi);
+  try { cache.put(chiave, JSON.stringify(out), CACHE_SESSIONE_SEC); } catch (e) { /* troppo grande: si ricalcola */ }
+  return out;
 }
 
 function leggiPrese_(testo) {
@@ -378,6 +635,12 @@ function logSend_(req, me) {
   if (grado && GRADI.indexOf(grado) < 0) throw errore_('NON_VALIDO', 'Grado proposto non valido.');
   const nota = testo_(s.nota, 300, 'nota', false);
   const tentativi = validaTentativi_(s.tentativi);
+  // Dalla 1.5.0 l'app dice se è la prima salita o una ripetizione; senza (app vecchia) i tentativi
+  // ci sono solo nelle ripetizioni, come nella 1.4.0.
+  const tipo = s.tipo === 'prima' || s.tipo === 'ripetizione' ? s.tipo : '';
+  let flash;
+  if (tipo === 'prima') flash = tentativi ? tentativi === 1 : s.flash === true;
+  else flash = tipo === '' && s.flash === true && !tentativi; // il flash vale solo la prima volta
 
   const salite = tabella_('salite');
   const esistente = salite.righe.find(function (r) { return r.id === id; });
@@ -386,14 +649,155 @@ function logSend_(req, me) {
     bloccoVivo_(bloccoId);
     salite.aggiungi({
       id: id, utente_id: me.id, blocco_id: bloccoId, data: data,
-      // Con i tentativi è una ripetizione: il flash vale solo la prima volta
-      flash: s.flash === true && !tentativi, grado_proposto: grado, nota: nota, tentativi: tentativi || '',
+      flash: flash, grado_proposto: tipo === 'ripetizione' ? '' : grado, nota: nota, tentativi: tentativi || '', tipo: tipo,
     });
   }
   // Segnare una salita toglie il blocco dai progetti attivi (anche se la richiesta è ritentata).
   const progetti = tabella_('progetti');
   eliminaTutte_(progetti, progetti.righe.filter(function (p) { return p.utente_id === me.id && p.blocco_id === bloccoId; }));
   return { id: id };
+}
+
+/* ---------- Dati personali: ognuno scrive e cancella solo i suoi ---------- */
+
+/** Provato e non chiuso: quanti tentativi su un blocco in una giornata. */
+function logAttempt_(req, me) {
+  const t = req.tentativo || {};
+  const id = validaId_(t.id, 'tentativo');
+  const bloccoId = validaId_(t.blocco_id, 'blocco');
+  const data = validaData_(t.data);
+  const tentativi = validaTentativi_(t.tentativi);
+  if (!tentativi) throw errore_('NON_VALIDO', 'Scegli quanti tentativi.');
+  const nota = testo_(t.nota, 300, 'nota', false);
+  const tab = tabella_('provati');
+  const esistente = tab.righe.find(function (r) { return r.id === id; });
+  if (esistente) {
+    if (esistente.utente_id !== me.id) throw errore_('NON_VALIDO', 'ID già in uso.');
+    return { id: id };
+  }
+  bloccoVivo_(bloccoId);
+  tab.aggiungi({ id: id, utente_id: me.id, blocco_id: bloccoId, data: data, tentativi: tentativi, nota: nota });
+  return { id: id };
+}
+
+function deleteAttempt_(req, me) {
+  return eliminaMio_('provati', validaId_(req.id, 'tentativo'), me);
+}
+
+/** Profilo atleta (uno per utente, si sovrascrive). Tutti i campi sono facoltativi. */
+function saveProfile_(req, me) {
+  const p = req.profilo || {};
+  const anno = new Date().getFullYear();
+  const sesso = String(p.sesso || '');
+  if (['', 'M', 'F'].indexOf(sesso) < 0) throw errore_('NON_VALIDO', 'Sesso non valido.');
+  const grado = String(p.grado_dichiarato || '');
+  if (grado && GRADI.indexOf(grado) < 0) throw errore_('NON_VALIDO', 'Grado non valido.');
+  const rec = {
+    utente_id: me.id,
+    anno_nascita: numero_(p.anno_nascita, 1930, anno - 10, 'anno di nascita', true),
+    sesso: sesso,
+    peso: numero_(p.peso, 30, 160, 'peso', false),
+    altezza: numero_(p.altezza, 120, 230, 'altezza', false),
+    apertura: numero_(p.apertura, 120, 240, 'apertura di braccia', false),
+    anni_arrampicata: numero_(p.anni_arrampicata, 0, 70, 'anni di arrampicata', false),
+    anni_allenamento: numero_(p.anni_allenamento, 0, 70, 'anni di allenamento', false),
+    sedute_settimana: numero_(p.sedute_settimana, 1, 7, 'sedute a settimana', true),
+    infortunio_attuale: testo_(p.infortunio_attuale, 200, 'infortunio attuale', false),
+    infortuni_passati: testo_(p.infortuni_passati, 300, 'infortuni passati', false),
+    obiettivo: testo_(p.obiettivo, 120, 'obiettivo', false),
+    grado_dichiarato: grado,
+    aggiornato_il: adesso_(),
+  };
+  const tab = tabella_('profili');
+  const esistente = tab.righe.find(function (r) { return r.utente_id === me.id; });
+  if (esistente) tab.aggiorna(esistente, rec);
+  else tab.aggiungi(rec);
+  return { ok: true };
+}
+
+const TIPI_TEST = ['sosp20', 'pinza'];
+
+/** Test di forza: sospensione di 7 s sul 20 mm (zavorra in kg, negativa se alleggerita) o pinza. */
+function logTest_(req, me) {
+  const t = req.test || {};
+  const id = validaId_(t.id, 'test');
+  if (TIPI_TEST.indexOf(t.tipo) < 0) throw errore_('NON_VALIDO', 'Tipo di test non valido.');
+  const braccio = String(t.braccio || '');
+  if (['', 'dx', 'sx'].indexOf(braccio) < 0) throw errore_('NON_VALIDO', 'Braccio non valido.');
+  const rec = {
+    id: id, utente_id: me.id, data: validaData_(t.data), tipo: t.tipo,
+    peso_corpo: numero_(t.peso_corpo, 30, 160, 'peso', false, true),
+    zavorra: numero_(t.zavorra, -80, 150, 'carico', false, true),
+    braccio: braccio, nota: testo_(t.nota, 200, 'nota', false),
+  };
+  const tab = tabella_('test_forza');
+  const esistente = tab.righe.find(function (r) { return r.id === id; });
+  if (esistente) {
+    if (esistente.utente_id !== me.id) throw errore_('NON_VALIDO', 'ID già in uso.');
+    return { id: id };
+  }
+  tab.aggiungi(rec);
+  return { id: id };
+}
+
+function deleteTest_(req, me) {
+  return eliminaMio_('test_forza', validaId_(req.id, 'test'), me);
+}
+
+const TIPI_SEDUTA = ['A', 'B', 'C', 'S'];
+const VERSIONI_SEDUTA = ['', 'piena', 'stanco', 'esplosivo'];
+
+/** Seduta di allenamento proposta dall'app: tipo di giornata, forma, versione scelta, dita. */
+function logSession_(req, me) {
+  const s = req.seduta || {};
+  const id = validaId_(s.id, 'seduta');
+  if (TIPI_SEDUTA.indexOf(s.tipo) < 0) throw errore_('NON_VALIDO', 'Tipo di seduta non valido.');
+  const versione = String(s.versione || '');
+  if (VERSIONI_SEDUTA.indexOf(versione) < 0) throw errore_('NON_VALIDO', 'Versione della seduta non valida.');
+  const rec = {
+    id: id, utente_id: me.id, data: validaData_(s.data), tipo: s.tipo, versione: versione,
+    forma: numero_(s.forma, 1, 5, 'forma', true),
+    termometro: numero_(s.termometro, 1, MAX_TENTATIVI_SALITA, 'termometro', true),
+    dita: testo_(s.dita, 60, 'dita', false),
+    blocchi: numero_(s.blocchi, 0, 200, 'blocchi', true),
+    durata_min: numero_(s.durata_min, 0, 600, 'durata', true),
+    note: testo_(s.note, 300, 'note', false),
+  };
+  const tab = tabella_('sedute');
+  const esistente = tab.righe.find(function (r) { return r.id === id; });
+  if (esistente) {
+    if (esistente.utente_id !== me.id) throw errore_('NON_VALIDO', 'ID già in uso.');
+    return { id: id };
+  }
+  tab.aggiungi(rec);
+  return { id: id };
+}
+
+function deleteSession_(req, me) {
+  return eliminaMio_('sedute', validaId_(req.id, 'seduta'), me);
+}
+
+/** Cancella una riga dei dati personali: solo il proprietario, l'admin no. */
+function eliminaMio_(nome, id, me) {
+  const tab = tabella_(nome);
+  const rec = tab.righe.find(function (r) { return r.id === id; });
+  if (!rec) return { id: id };
+  if (rec.utente_id !== me.id) throw errore_('NON_AUTORIZZATO', 'Puoi cancellare solo i tuoi dati.');
+  tab.elimina(rec);
+  return { id: id };
+}
+
+/** Numero facoltativo ('' se vuoto) entro i limiti; `obbligatorio` lo rende necessario. */
+function numero_(v, min, max, campo, intero, obbligatorio) {
+  if (v === undefined || v === null || v === '') {
+    if (obbligatorio) throw errore_('NON_VALIDO', 'Manca ' + campo + '.');
+    return '';
+  }
+  const n = Number(String(v).replace(',', '.'));
+  if (!isFinite(n) || n < min || n > max || (intero && Math.floor(n) !== n)) {
+    throw errore_('NON_VALIDO', 'Valore non valido per ' + campo + ' (da ' + min + ' a ' + max + ').');
+  }
+  return intero ? n : Math.round(n * 10) / 10;
 }
 
 /** Tentativi di una ripetizione: vuoto (prima salita) oppure un intero da 1 a 5 ("5 o più"). */
@@ -609,7 +1013,12 @@ function tabella_(nome) {
 class Tabella {
   constructor(nome) {
     const schema = SCHEMI[nome];
-    const sh = spreadsheet_().getSheetByName(nome);
+    let sh = spreadsheet_().getSheetByName(nome);
+    if (!sh || !Tabella.completa_(sh, schema)) {
+      // Scheda o colonne nuove dopo un aggiornamento dello script: le crea da solo
+      riparaScheda_(nome);
+      sh = spreadsheet_().getSheetByName(nome);
+    }
     if (!sh) throw errore_('CONFIGURAZIONE', 'Manca la scheda "' + nome + '": esegui setup() dall\'editor Apps Script.');
     this.nome = nome;
     this.schema = schema;
@@ -641,6 +1050,13 @@ class Tabella {
       this.righe.push(rec);
     }
     this.ultimaRiga = Math.max(ultima, 1);
+  }
+
+  static completa_(sh, schema) {
+    const nCol = sh.getLastColumn();
+    if (!nCol) return false;
+    const presenti = sh.getRange(1, 1, 1, nCol).getValues()[0].map(function (v) { return String(v).trim(); });
+    return schema.colonne.every(function (c) { return presenti.indexOf(c) >= 0; });
   }
 
   valoriRiga_(rec) {
@@ -739,10 +1155,12 @@ function serializza_(v) {
 function conLock_(fn) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw errore_('OCCUPATO', 'Server occupato: riprovo tra poco.');
+  _inLock = true;
   try {
     _tabelle = {}; // dentro il lock si rilegge tutto, così si lavora su dati aggiornati
     return fn();
   } finally {
+    _inLock = false;
     SpreadsheetApp.flush();
     lock.releaseLock();
   }
@@ -788,30 +1206,7 @@ function nuovoId_(prefisso) {
 function setup() {
   const ss = spreadsheet_();
   const fatto = [];
-  Object.keys(SCHEMI).forEach(function (nome) {
-    const colonne = SCHEMI[nome].colonne;
-    let sh = ss.getSheetByName(nome);
-    if (!sh) {
-      sh = ss.insertSheet(nome);
-      fatto.push('creata "' + nome + '"');
-    }
-    if (sh.getLastRow() === 0) {
-      sh.getRange(1, 1, sh.getMaxRows(), colonne.length).setNumberFormat('@');
-      sh.getRange(1, 1, 1, colonne.length).setValues([colonne]).setFontWeight('bold');
-      sh.setFrozenRows(1);
-      fatto.push('intestazioni in "' + nome + '"');
-    } else {
-      const presenti = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(String);
-      const mancanti = colonne.filter(function (c) { return presenti.indexOf(c) < 0; });
-      if (mancanti.length) {
-        // Colonne nuove (aggiornamenti dell'app): si aggiungono in fondo, i dati esistenti restano dove sono
-        const da = sh.getLastColumn() + 1;
-        sh.getRange(1, da, 1, mancanti.length).setValues([mancanti]).setFontWeight('bold');
-        sh.getRange(1, da, sh.getMaxRows(), mancanti.length).setNumberFormat('@');
-        fatto.push('aggiunte in "' + nome + '" le colonne ' + mancanti.join(', '));
-      }
-    }
-  });
+  Object.keys(SCHEMI).forEach(function (nome) { preparaScheda_(ss, nome, fatto); });
   ['Foglio1', 'Foglio 1', 'Sheet1'].forEach(function (nome) {
     const sh = ss.getSheetByName(nome);
     if (sh && sh.getLastRow() === 0 && sh.getLastColumn() === 0 && ss.getSheets().length > 1) {
@@ -822,6 +1217,58 @@ function setup() {
   const msg = fatto.length ? fatto.join('\n') : 'Tutto già pronto: nessuna modifica.';
   console.log(msg);
   return msg;
+}
+
+/**
+ * Crea la scheda se manca e aggiunge in fondo le colonne mancanti (i dati esistenti restano dove sono).
+ * Lo usa setup() e, da solo, lo script quando dopo un aggiornamento trova una scheda o una colonna nuova.
+ */
+function preparaScheda_(ss, nome, fatto) {
+  const colonne = SCHEMI[nome].colonne;
+  let sh = ss.getSheetByName(nome);
+  if (!sh) {
+    try {
+      sh = ss.insertSheet(nome);
+      fatto.push('creata "' + nome + '"');
+    } catch (e) {
+      sh = ss.getSheetByName(nome); // creata nel frattempo da un'altra richiesta
+      if (!sh) throw e;
+    }
+  }
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, sh.getMaxRows(), colonne.length).setNumberFormat('@');
+    sh.getRange(1, 1, 1, colonne.length).setValues([colonne]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    fatto.push('intestazioni in "' + nome + '"');
+  } else {
+    const presenti = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(function (v) { return String(v).trim(); });
+    const mancanti = colonne.filter(function (c) { return presenti.indexOf(c) < 0; });
+    if (mancanti.length) {
+      const da = sh.getLastColumn() + 1;
+      sh.getRange(1, da, 1, mancanti.length).setValues([mancanti]).setFontWeight('bold');
+      sh.getRange(1, da, sh.getMaxRows(), mancanti.length).setNumberFormat('@');
+      fatto.push('aggiunte in "' + nome + '" le colonne ' + mancanti.join(', '));
+    }
+  }
+  return sh;
+}
+
+/** Ripara una scheda (manca, o mancano colonne) sotto lock, così due richieste non la toccano insieme. */
+function riparaScheda_(nome) {
+  const fatto = [];
+  if (_inLock) {
+    preparaScheda_(spreadsheet_(), nome, fatto);
+  } else {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(20000)) throw errore_('OCCUPATO', 'Server occupato: riprovo tra poco.');
+    try {
+      preparaScheda_(spreadsheet_(), nome, fatto);
+      SpreadsheetApp.flush();
+    } finally {
+      lock.releaseLock();
+    }
+  }
+  if (fatto.length) console.log('Scheda sistemata: ' + fatto.join('; '));
 }
 
 /**

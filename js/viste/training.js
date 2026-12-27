@@ -1,374 +1,477 @@
 /**
- * Training: tabata impostabile (lavoro, riposo, round, preparazione). Il timer gira a tutto
- * schermo in un <dialog>, suona negli ultimi 3 secondi e a ogni cambio di fase (anche col telefono
- * in silenzioso) e tiene lo schermo acceso (Screen Wake Lock, dove c'è).
- * A scelta (interruttore, spento di base) propone un blocco per round in base al livello e il
- * timer mostra la foto con le prese del blocco del round.
+ * Training: livello, seduta del giorno (riscaldamento, termometro e forma, parte principale, dita),
+ * settimana, profilo atleta e test di forza. Tutto personale: il server manda a ognuno solo i suoi dati.
+ * La seduta in corso resta salvata sul telefono, così si può aprire il Timer o un blocco e tornare.
  */
 import * as dati from '../dati.js';
-import { Pannello } from '../pannello.js';
 import {
-  TABATA_DEFAULT, TABATA_LIMITI, normalizzaTabata, fasiTabata, durataTabata, proponiTraining,
+  GRADI, nuovoId, oggiISO, versioneAlmeno, VERSIONE_TRAINING, testoLivello, gradiDellaFascia, NOMI_FASCE,
+  pianoOggi, componiSeduta, versioneConsigliata, termometroSolito, protocolliDita, PROTOCOLLI, SEDUTE_INFO,
+  NOMI_SEDUTA, VERSIONI, percentualeTest, testoTentativi, lunediDi, formattaGiorno,
 } from '../logica.js';
 import {
-  $, esc, impostaHeader, classeGrado, testoGrado, nomeBlocco, festeggia, ICONE,
+  $, esc, impostaHeader, apriModulo, conferma, toast, classeGrado, testoGrado, nomeBlocco, festeggia, opzioniGradi,
 } from '../ui.js';
 
-const CONFIG = self.CATBOARD_CONFIG;
-const K_IMPOSTAZIONI = 'cb.training';
-const K_CON_BLOCCHI = 'cb.training.blocchi'; // '1' = mostra un blocco per round nel timer
-// Interruttore nativo (input switch) solo su Safari; altrove resta una casella normale
-const SWITCH_NATIVO = 'switch' in HTMLInputElement.prototype;
-const CAMPI = [
-  ['lavoro', 'Lavoro', 'secondi', 5],
-  ['riposo', 'Riposo', 'secondi', 5],
-  ['round', 'Round', '', 1],
-  ['preparazione', 'Preparazione', 'secondi', 5],
-];
-const RAPIDI = [
-  ['Classico', { lavoro: 20, riposo: 10, round: 8 }],
-  ['Resistenza', { lavoro: 40, riposo: 20, round: 6 }],
-  ['Forza', { lavoro: 10, riposo: 50, round: 6 }],
-];
-const NOMI_FASE = { preparazione: 'Preparati', lavoro: 'Lavoro', riposo: 'Riposo' };
+const K_SEDUTA = 'cb.seduta';
+const K_TIMER = 'cb.training'; // impostazioni del Timer (vedi timer.js)
+const K_TIMER_BLOCCHI = 'cb.training.blocchi';
 
-let propostaIds = null; // resta la stessa tornando sulla pagina, finché non chiedi "Altri"
-
-function leggiImpostazioni() {
+function leggiSeduta(utenteId) {
   try {
-    return normalizzaTabata({ ...TABATA_DEFAULT, ...JSON.parse(localStorage.getItem(K_IMPOSTAZIONI) || '{}') });
-  } catch (e) {
-    return { ...TABATA_DEFAULT };
-  }
+    const s = JSON.parse(localStorage.getItem(K_SEDUTA) || 'null');
+    return s && s.utente_id === utenteId ? s : null;
+  } catch (e) { return null; }
 }
-function salvaImpostazioni(imp) {
-  try { localStorage.setItem(K_IMPOSTAZIONI, JSON.stringify(imp)); } catch (e) { /* niente */ }
+function scriviSeduta(s) {
+  try {
+    if (s) localStorage.setItem(K_SEDUTA, JSON.stringify(s));
+    else localStorage.removeItem(K_SEDUTA);
+  } catch (e) { /* niente */ }
 }
-function leggiConBlocchi() {
-  try { return localStorage.getItem(K_CON_BLOCCHI) === '1'; } catch (e) { return false; }
-}
-function salvaConBlocchi(si) {
-  try { localStorage.setItem(K_CON_BLOCCHI, si ? '1' : '0'); } catch (e) { /* niente */ }
-}
-const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+const opzioniTentativi = (scelto = '', vuota = 'Tentativi…') => `<option value="">${vuota}</option>${[1, 2, 3, 4, 5]
+  .map((n) => `<option value="${n}" ${String(scelto) === String(n) ? 'selected' : ''}>${n === 1 ? '1 · al primo colpo' : n === 5 ? '5 o più' : n}</option>`).join('')}`;
 
 export function monta(main) {
   impostaHeader({ titolo: 'Training' });
-  let imp = leggiImpostazioni();
+  let seduta = null;
+  let timerRecupero = 0;
+  let fineRecupero = 0;
 
-  function proposta() {
-    const der = dati.getDerivato();
-    const me = dati.getMe();
-    const quanti = Math.min(imp.round, 4);
-    if (propostaIds) {
-      const blocchi = propostaIds.map((id) => der.perId.get(id)).filter(Boolean);
-      if (blocchi.length === Math.min(quanti, propostaIds.length) && blocchi.length) {
-        return { blocchi: blocchi.slice(0, quanti), riferimento: proponiTraining(der, me.id, 0).riferimento };
-      }
+  function vecchio() {
+    return !versioneAlmeno(dati.getStato().versione, VERSIONE_TRAINING);
+  }
+
+  function rigaBlocco(b, extra = '') {
+    return `<a class="riga-blocco" href="#/blocco/${esc(b.id)}">
+      <span class="grado mini ${classeGrado(b.grado)}">${esc(testoGrado(b))}</span>
+      <span class="${b.nome ? '' : 'senza-nome'}">${esc(nomeBlocco(b))}${b.benchmark ? ' <span class="badge bench">★ B</span>' : ''}</span>
+      ${extra}
+    </a>`;
+  }
+
+  /* ---------- Sezioni ---------- */
+
+  function htmlLivello(stato) {
+    const t = testoLivello(stato.livello);
+    if (!t) {
+      return `<section class="sezione" aria-labelledby="t-livello"><h2 id="t-livello">Il tuo livello</h2>
+        <p class="testo-tenue">Compare quando hai segnato qualche salita (meglio coi tentativi) o il grado massimo nel profilo atleta.</p></section>`;
     }
-    const p = proponiTraining(der, me.id, quanti);
-    propostaIds = p.blocchi.map((b) => b.id);
-    return p;
+    const fascia = (id) => {
+      const g = gradiDellaFascia(stato.livello, id).filter((x) => GRADI.indexOf(x) >= GRADI.indexOf('5'));
+      return g.length ? `${g[0]}${g.length > 1 ? `–${g[g.length - 1]}` : ''}` : '—';
+    };
+    return `<section class="sezione livello-card" aria-labelledby="t-livello">
+      <h2 id="t-livello">Il tuo livello</h2>
+      <div class="livello-cifre">
+        <div><b class="livello-grado"><span class="grado ${classeGrado(t.grado)}">${esc(t.grado)}</span></b><span>grado limite, ${esc(t.margine)}</span></div>
+        <div><b>${t.punteggio}</b><span>punteggio (8A = 1000)</span></div>
+      </div>
+      ${t.provvisorio ? '<p class="avviso">Provvisorio: servono più salite recenti, meglio coi tentativi.</p>' : ''}
+      <dl class="fasce-mie">
+        <div><dt>Volume</dt><dd>${esc(fascia('volume'))}</dd></div>
+        <div><dt>Duro</dt><dd>${esc(fascia('duro'))}</dd></div>
+        <div><dt>Limite</dt><dd>${esc(fascia('limite'))}</dd></div>
+      </dl>
+      <p class="testo-tenue piccolo">Limite: il grado che chiudi una volta su due in 5 buoni tentativi. Si aggiorna a ogni salita.</p>
+    </section>`;
+  }
+
+  function htmlPiano(stato, piano) {
+    const info = SEDUTE_INFO[piano.tipo];
+    const altri = ['A', 'B', 'C'].filter((t) => t !== piano.tipo);
+    const fatte = piano.sequenza.map((t) => `<span class="chip-seduta ${piano.fatte.includes(t) ? 'fatta' : ''}">${t} · ${NOMI_SEDUTA[t]}${piano.fatte.includes(t) ? ' ✓' : ''}</span>`).join('');
+    return `<section class="sezione oggi" aria-labelledby="t-oggi">
+      <h2 id="t-oggi">Oggi</h2>
+      <div class="oggi-card">
+        <p class="oggi-tipo"><span class="sigla-seduta">${piano.tipo}</span> ${esc(info.titolo)} <small>${esc(info.sotto)}</small></p>
+        ${piano.motivo ? `<p class="testo-tenue">${esc(piano.motivo)}</p>` : ''}
+        ${piano.oggiFatta ? '<p class="avviso">Hai già fatto una seduta oggi: il riposo fa parte dell\'allenamento.</p>' : ''}
+        <p class="testo-tenue piccolo">Settimana ${piano.settimanaCiclo} di 4${piano.scarico ? ' (scarico)' : ''} · ${fatte}</p>
+        <div class="riga-azioni">
+          <button type="button" class="btn primario" data-azione="inizia" data-tipo="${piano.tipo}">Inizia la seduta</button>
+        </div>
+        <p class="testo-tenue piccolo">Oppure: ${altri.map((t) => `<button type="button" class="link-testo" data-azione="inizia" data-tipo="${t}">${NOMI_SEDUTA[t]}</button>`).join(' · ')}</p>
+      </div>
+    </section>`;
+  }
+
+  function htmlSeduta(stato, der) {
+    const s = seduta;
+    const info = SEDUTE_INFO[s.tipo];
+    const per = (id) => der.perId.get(id);
+    const testa = `<div class="seduta-testa">
+      <p class="oggi-tipo"><span class="sigla-seduta">${s.tipo}</span> ${esc(info.titolo)}${s.versione ? ` <small>${esc(VERSIONI[s.versione].nome)}</small>` : ''}</p>
+      <button type="button" class="link-testo" data-azione="annulla-seduta">Annulla</button>
+    </div>`;
+    let corpo = '';
+    if (s.fase === 'riscaldamento') {
+      const righe = s.composizione.riscaldamento.map((id) => per(id)).filter(Boolean);
+      corpo = `<h3>Riscaldamento</h3>
+        <p class="testo-tenue">Dal più facile, con calma i primi, poi qualcuno più esplosivo. Tocca ✓ quando l'hai fatto.</p>
+        <ul class="lista-seduta">${righe.map((b) => `<li class="${s.riscaldati.includes(b.id) ? 'fatto' : ''}">${rigaBlocco(b)}
+          <button type="button" class="btn-spunta" data-azione="riscaldato" data-id="${esc(b.id)}" aria-pressed="${s.riscaldati.includes(b.id)}" aria-label="Fatto ${esc(nomeBlocco(b))}">✓</button></li>`).join('')
+          || '<li class="testo-tenue">Nessun blocco facile mappato: scaldati come preferisci, 15–20 minuti.</li>'}</ul>
+        <div class="riga-azioni"><button type="button" class="btn primario" data-azione="vai-termometro">Avanti</button></div>`;
+    } else if (s.fase === 'termometro') {
+      const tb = s.composizione.termometro && per(s.composizione.termometro);
+      const solito = termometroSolito(stato.sedute || []);
+      corpo = `<h3>Come stai oggi?</h3>
+        ${tb ? `<p class="testo-tenue">Il termometro: un blocco che conosci bene. Fallo e dimmi in quanti tentativi${solito ? ` (di solito ${solito})` : ''}.</p>
+          <ul class="lista-seduta"><li>${rigaBlocco(tb)}</li></ul>
+          <label>Tentativi sul termometro <select id="sel-termometro">${opzioniTentativi(s.termometro || '', 'Scegli…')}</select></label>`
+          : '<p class="testo-tenue">Il termometro arriverà quando avrai qualche blocco facile già chiuso.</p>'}
+        <fieldset class="forma"><legend>Come ti senti, da 1 a 5</legend>
+          ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="btn ${Number(s.forma) === n ? 'attivo' : ''}" data-azione="forma" data-valore="${n}" aria-pressed="${Number(s.forma) === n}">${n}</button>`).join('')}
+        </fieldset>
+        ${s.forma ? `<fieldset class="versioni"><legend>La seduta di oggi</legend>
+          ${Object.entries(VERSIONI).map(([id, v]) => `<label class="spunta"><input type="radio" name="versione" value="${id}" ${s.versioneScelta === id ? 'checked' : ''}>
+            <span>${esc(v.nome)}${id === s.versioneConsigliata ? ' <small>(consigliata)</small>' : ''} <small>${esc(v.testo)}</small></span></label>`).join('')}
+        </fieldset>` : ''}
+        <div class="riga-azioni"><button type="button" class="btn primario" data-azione="vai-principale" ${s.forma ? '' : 'disabled'}>Inizia la parte principale</button></div>`;
+    } else {
+      const righe = s.composizione.principale.map((id) => per(id)).filter(Boolean);
+      const conRecupero = s.tipo === 'B' || s.tipo === 'C';
+      corpo = `<h3>${esc(info.titolo)}</h3>
+        <p class="testo-tenue">${esc(info.regola)}</p>
+        ${conRecupero ? `<div class="recupero"><button type="button" class="btn" data-azione="recupero" data-secondi="${s.tipo === 'B' ? 240 : 180}">Recupero ${s.tipo === 'B' ? '4' : '3'} min</button><span id="recupero-tempo" aria-live="polite"></span></div>` : ''}
+        <ul class="lista-seduta principale">${righe.map((b) => {
+          const esito = s.esiti[b.id];
+          const fascia = b.fascia ? `<span class="fascia ${b.fascia}">${esc(NOMI_FASCE[b.fascia])}</span>` : '';
+          return `<li class="${esito ? 'fatto' : ''}">${rigaBlocco(b, fascia)}
+            ${esito
+              ? `<span class="esito ${esito.ok ? 'ok' : 'ko'}">${esito.ok ? '✓ chiuso' : '✗ non chiuso'}, ${esc(testoTentativi(esito.tentativi) || '')}</span>`
+              : `<div class="esito-azioni"><select data-tentativi="${esc(b.id)}" aria-label="Tentativi su ${esc(nomeBlocco(b))}">${opzioniTentativi(s.tipo === 'A' || s.tipo === 'S' ? 1 : '')}</select>
+                <button type="button" class="btn" data-azione="esito" data-ok="1" data-id="${esc(b.id)}">✓ Chiuso</button>
+                <button type="button" class="btn" data-azione="esito" data-ok="0" data-id="${esc(b.id)}">✗ No</button></div>`}
+          </li>`;
+        }).join('') || '<li class="testo-tenue">Nessun blocco adatto oggi: servono più blocchi graduati in questa fascia.</li>'}</ul>
+        ${htmlDita(stato)}
+        <div class="riga-azioni"><button type="button" class="btn primario" data-azione="fine-seduta">Fine seduta</button></div>`;
+    }
+    return `<section class="sezione seduta" aria-label="Seduta in corso">${testa}${corpo}</section>`;
+  }
+
+  function htmlDita(stato) {
+    if (!seduta.conDita) return '';
+    const p = protocolliDita({ profilo: stato.profilo, livello: stato.livello, test: stato.test || [], sedute: stato.sedute || [], oggi: oggiISO() });
+    if (p.motivo) return `<div class="dita-card"><h3>Dita</h3><p class="testo-tenue">${esc(p.motivo)}</p></div>`;
+    if (!p.proposti.length) return `<div class="dita-card"><h3>Dita</h3><p class="testo-tenue">Trave e pan Güllich dal 6B in su: per ora meglio arrampicare.</p></div>`;
+    const scelto = seduta.dita || p.proposti[0];
+    const pr = PROTOCOLLI[scelto];
+    return `<div class="dita-card">
+      <h3>Dita <small>10–15 minuti, subito dopo il riscaldamento</small></h3>
+      <label>Oggi <select id="sel-dita">${p.proposti.map((id) => `<option value="${id}" ${id === scelto ? 'selected' : ''}>${esc(PROTOCOLLI[id].attrezzo)} · ${esc(PROTOCOLLI[id].nome)}</option>`).join('')}</select></label>
+      <ul class="elenco-istruzioni">${pr.istruzioni.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+      ${scelto === 'bm1000-max' && p.zavorraMax !== null ? `<p class="testo-tenue piccolo">Dal tuo ultimo test: parti da ${p.zavorraMax >= 0 ? '+' : ''}${p.zavorraMax.toLocaleString('it-IT')} kg.</p>` : ''}
+      <div class="riga-azioni">
+        <button type="button" class="btn" data-azione="apri-timer" data-id="${scelto}">Apri nel Timer</button>
+        ${pr.tipoTest ? `<button type="button" class="btn" data-azione="nuovo-test" data-tipo="${pr.tipoTest}">Segna il test</button>` : ''}
+        <button type="button" class="btn ${seduta.ditaFatta ? 'attivo' : ''}" data-azione="dita-fatta" aria-pressed="${!!seduta.ditaFatta}">${seduta.ditaFatta ? '✓ Fatto' : 'Fatto'}</button>
+      </div>
+    </div>`;
+  }
+
+  function htmlSettimana(stato) {
+    const lun = lunediDi(oggiISO());
+    const recenti = [...(stato.sedute || [])].sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 8);
+    if (!recenti.length) return '';
+    return `<section class="sezione" aria-labelledby="t-sedute"><h2 id="t-sedute">Le tue sedute</h2>
+      <ul class="lista-sedute">${recenti.map((s) => `<li class="${s.data >= lun ? 'questa' : ''}">
+        <span class="sigla-seduta piccola">${esc(s.tipo)}</span>
+        <span>${esc(formattaGiorno(s.data))} · ${esc(NOMI_SEDUTA[s.tipo] || s.tipo)}${s.versione && s.versione !== 'piena' ? ` (${esc(VERSIONI[s.versione].nome.toLowerCase())})` : ''}
+          <small>${s.forma ? `forma ${s.forma}/5` : ''}${s.termometro ? ` · termometro ${s.termometro}` : ''}${s.dita ? ` · dita: ${esc((PROTOCOLLI[s.dita] || {}).nome || s.dita)}` : ''}${s.durata_min ? ` · ${s.durata_min} min` : ''}</small></span>
+        <button type="button" class="btn-icona piccolo" data-azione="cancella-seduta" data-id="${esc(s.id)}" aria-label="Cancella la seduta del ${esc(formattaGiorno(s.data))}">✕</button>
+      </li>`).join('')}</ul></section>`;
+  }
+
+  function htmlAtleta(stato) {
+    const p = stato.profilo;
+    const test = [...(stato.test || [])].sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 6);
+    const riassunto = p ? [
+      p.anno_nascita && `${Number(oggiISO().slice(0, 4)) - p.anno_nascita} anni`,
+      p.peso && `${p.peso} kg`,
+      p.anni_arrampicata !== '' && p.anni_arrampicata !== null && p.anni_arrampicata !== undefined && `${p.anni_arrampicata} anni di arrampicata`,
+      p.sedute_settimana && `${p.sedute_settimana} sedute a settimana`,
+      p.grado_dichiarato && `max dichiarato ${p.grado_dichiarato}`,
+    ].filter(Boolean).join(' · ') : '';
+    return `<section class="sezione" aria-labelledby="t-atleta"><h2 id="t-atleta">Profilo atleta</h2>
+      ${p ? `<p>${esc(riassunto) || 'Compilato.'}</p>${p.infortunio_attuale ? `<p class="avviso">Infortunio in corso: ${esc(p.infortunio_attuale)}</p>` : ''}${p.obiettivo ? `<p class="testo-tenue">Obiettivo: ${esc(p.obiettivo)}</p>` : ''}`
+        : '<p class="testo-tenue">Età, peso, anni di arrampicata, sedute a settimana, infortuni: servono a fare proposte su misura. Li vedi solo tu.</p>'}
+      <div class="riga-azioni"><button type="button" class="btn ${p ? '' : 'primario'}" data-azione="atleta">${p ? 'Modifica' : 'Compila il profilo'}</button></div>
+    </section>
+    <section class="sezione" aria-labelledby="t-test"><h2 id="t-test">Test di forza</h2>
+      ${test.length ? `<ul class="lista-sedute">${test.map((t) => `<li>
+        <span class="sigla-seduta piccola">${t.tipo === 'sosp20' ? '20' : 'P'}</span>
+        <span>${esc(formattaGiorno(t.data))} · ${t.tipo === 'sosp20' ? `sospensione 20 mm: <b>${percentualeTest(t)}%</b> del peso` : `pinza${t.braccio ? ` ${t.braccio}` : ''}: <b>${esc(t.zavorra)} kg</b>`}
+          <small>${t.tipo === 'sosp20' ? `${esc(t.peso_corpo)} kg ${Number(t.zavorra) >= 0 ? '+' : ''}${esc(t.zavorra)} kg` : ''}${t.nota ? ` · ${esc(t.nota)}` : ''}</small></span>
+        <button type="button" class="btn-icona piccolo" data-azione="cancella-test" data-id="${esc(t.id)}" aria-label="Cancella il test del ${esc(formattaGiorno(t.data))}">✕</button>
+      </li>`).join('')}</ul>` : '<p class="testo-tenue">Ogni 6–8 settimane: 7 secondi a due braccia sul 20 mm del Beastmaker 1000, zavorra a salire. Si confronta solo con te stesso.</p>'}
+      <div class="riga-azioni"><button type="button" class="btn" data-azione="nuovo-test" data-tipo="sosp20">Nuovo test</button></div>
+    </section>`;
   }
 
   function render() {
-    if (!dati.getMe()) return;
-    const conBlocchi = leggiConBlocchi();
-    const p = conBlocchi && dati.haDati() ? proposta() : { blocchi: [], riferimento: null };
-    const durata = durataTabata(imp);
-    main.innerHTML = `
-      <div class="training">
-        <section class="sezione scheda-training" aria-labelledby="t-tabata">
-          <h2 id="t-tabata">Tabata</h2>
-          <div class="rapidi" role="group" aria-label="Impostazioni rapide">
-            ${RAPIDI.map(([nome, v]) => `<button type="button" class="chip" data-rapido="${esc(nome)}">${esc(nome)} ${v.lavoro}"/${v.riposo}" × ${v.round}</button>`).join('')}
-          </div>
-          <div class="campi-tabata">
-            ${CAMPI.map(([k, etichetta, unita, passo]) => `
-              <div class="campo-num">
-                <label for="tb-${k}">${etichetta}${unita ? ` <small>(${unita})</small>` : ''}</label>
-                <div class="stepper">
-                  <button type="button" class="btn-icona" data-passo="${k}:-${passo}" aria-label="${etichetta}: meno ${passo}">−</button>
-                  <input id="tb-${k}" name="${k}" type="number" inputmode="numeric" min="${TABATA_LIMITI[k][0]}" max="${TABATA_LIMITI[k][1]}" step="1" value="${imp[k]}">
-                  <button type="button" class="btn-icona" data-passo="${k}:${passo}" aria-label="${etichetta}: più ${passo}">+</button>
-                </div>
-              </div>`).join('')}
-          </div>
-          <p class="durata-tabata" id="durata">Durata totale: <b>${mmss(durata)}</b></p>
-        </section>
-
-        <section class="sezione" aria-labelledby="t-proposti">
-          <div class="riga-titolo">
-            <h2 id="t-proposti">Blocchi</h2>
-            ${p.blocchi.length ? `<button type="button" class="btn" data-azione="altri">${ICONE.aggiorna}<span>Altri</span></button>` : ''}
-          </div>
-          <label class="spunta interruttore${SWITCH_NATIVO ? ' nativo' : ''}">
-            <span>Mostra un blocco per round nel timer
-              <small>Con la foto e le prese. Spento: vedi solo il timer.</small></span>
-            <input id="tb-blocchi" type="checkbox" switch${conBlocchi ? ' checked' : ''}>
-          </label>
-          ${!conBlocchi ? '' : p.blocchi.length ? `
-            <p class="testo-tenue">Intorno a due gradi sotto il tuo massimo${p.riferimento ? ` (${esc(p.riferimento)})` : ''}, così tieni il ritmo.
-              ${imp.round > p.blocchi.length ? 'Si ripetono a giro, un blocco per round.' : 'Uno per round.'}</p>
-            <ol class="proposti">${p.blocchi.map((b, i) => `<li><a href="#/blocco/${esc(b.id)}">
-              <span class="num-round">${i + 1}</span>
-              <span class="grado mini ${classeGrado(b.grado)}">${esc(testoGrado(b))}</span>
-              <span class="${b.nome ? '' : 'senza-nome'}">${esc(nomeBlocco(b))}</span></a></li>`).join('')}</ol>`
-            : `<p class="testo-tenue">${dati.haDati() ? 'Ancora nessun blocco da proporre: il timer funziona lo stesso.' : 'Caricamento…'}</p>`}
-        </section>
-
-        <button type="button" class="btn primario grande" data-azione="inizia">▶ Inizia</button>
-        <p class="testo-tenue piccolo">I bip suonano anche col telefono in silenzioso: il volume è quello dei tasti laterali. Lo schermo resta acceso durante il training.</p>
-      </div>`;
-  }
-
-  function aggiornaDurata() {
-    const el = $('#durata', main);
-    if (el) el.innerHTML = `Durata totale: <b>${mmss(durataTabata(imp))}</b>`;
-  }
-  function imposta(nuove, { ridisegna = false } = {}) {
-    const primaRound = imp.round;
-    imp = normalizzaTabata({ ...imp, ...nuove });
-    salvaImpostazioni(imp);
-    for (const [k] of CAMPI) {
-      const input = main.querySelector(`[name=${k}]`);
-      if (input && document.activeElement !== input) input.value = imp[k];
-    }
-    aggiornaDurata();
-    if (ridisegna || Math.min(primaRound, 4) !== Math.min(imp.round, 4)) { propostaIds = null; render(); }
-  }
-
-  main.addEventListener('click', (e) => {
-    const passo = e.target.closest('[data-passo]');
-    if (passo) {
-      const [k, d] = passo.dataset.passo.split(':');
-      imposta({ [k]: imp[k] + Number(d) });
+    const me = dati.getMe();
+    if (!me) return;
+    if (!dati.haDati()) { main.innerHTML = '<div class="messaggio"><p>Caricamento…</p></div>'; return; }
+    const stato = dati.getStato();
+    if (vecchio()) {
+      main.innerHTML = `<div class="messaggio"><p>Per il Training serve lo script aggiornato nello Sheet (versione ${VERSIONE_TRAINING}; ora è la ${esc(stato.versione || '?')}).</p>
+        <a class="btn" href="#/timer">Apri il Timer</a></div>`;
       return;
     }
-    const rapido = e.target.closest('[data-rapido]');
-    if (rapido) {
-      imposta(RAPIDI.find(([n]) => n === rapido.dataset.rapido)[1]);
-      return;
+    const der = dati.getDerivato();
+    seduta = leggiSeduta(me.id);
+    if (seduta && seduta.data !== oggiISO()) { scriviSeduta(null); seduta = null; } // seduta di un altro giorno: si chiude
+    const piano = pianoOggi({ profilo: stato.profilo, sedute: stato.sedute || [], oggi: oggiISO() });
+    main.innerHTML = `<div class="training">
+      ${seduta ? htmlSeduta(stato, der) : htmlPiano(stato, piano)}
+      ${htmlLivello(stato)}
+      ${!stato.profilo && !seduta ? '<p class="avviso">Compila il profilo atleta (in fondo): con età, sedute a settimana e infortuni le proposte sono su misura.</p>' : ''}
+      ${htmlSettimana(stato)}
+      ${htmlAtleta(stato)}
+      <p class="testo-tenue piccolo">Per un tabata libero c'è il <a href="#/timer">Timer</a>.</p>
+    </div>`;
+    aggiornaRecupero();
+  }
+
+  /* ---------- Azioni ---------- */
+
+  function salva() { scriviSeduta(seduta); }
+
+  function inizia(tipo) {
+    const stato = dati.getStato();
+    const me = dati.getMe();
+    const piano = pianoOggi({ profilo: stato.profilo, sedute: stato.sedute || [], oggi: oggiISO() });
+    const composizione = componiSeduta({ tipo, der: dati.getDerivato(), livello: stato.livello });
+    seduta = {
+      id: nuovoId('q'), utente_id: me.id, data: oggiISO(), inizio: Date.now(), tipo, fase: 'riscaldamento',
+      composizione, riscaldati: [], esiti: {}, forma: null, termometro: null, versione: '', versioneScelta: '',
+      conDita: tipo === piano.tipo ? piano.dita : (tipo === 'A' || tipo === 'C') && !(stato.profilo && stato.profilo.infortunio_attuale),
+      dita: '', ditaFatta: false,
+    };
+    salva();
+    render();
+    main.querySelector('.seduta')?.scrollIntoView({ block: 'start' });
+  }
+
+  function vaiPrincipale() {
+    const stato = dati.getStato();
+    const versione = (main.querySelector('input[name=versione]:checked') || {}).value || seduta.versioneConsigliata || 'piena';
+    seduta.versione = versione;
+    // La parte principale si ricompone con la versione scelta; il riscaldamento resta quello fatto
+    const nuova = componiSeduta({ tipo: seduta.tipo, versione, der: dati.getDerivato(), livello: stato.livello });
+    seduta.composizione = { ...seduta.composizione, principale: nuova.principale };
+    seduta.fase = 'principale';
+    salva();
+    render();
+  }
+
+  function segnaEsito(id, ok) {
+    const b = dati.getDerivato().perId.get(id);
+    const sel = main.querySelector(`[data-tentativi="${CSS.escape(id)}"]`);
+    const tentativi = Number(sel && sel.value);
+    if (!b) return;
+    if (!tentativi) { toast('Scegli prima in quanti tentativi.', { tipo: 'errore' }); sel && sel.focus(); return; }
+    if (ok) {
+      const tipo = b.salitoDaMe ? 'ripetizione' : 'prima';
+      dati.esegui('logSend', {
+        salita: { id: nuovoId('s'), blocco_id: id, data: oggiISO(), tipo, tentativi, flash: tipo === 'prima' && tentativi === 1, grado_proposto: tipo === 'prima' ? (b.grado || '') : '', nota: '' },
+      });
+      if (tipo === 'prima') festeggia({ flash: tentativi === 1, benchmark: b.benchmark === true });
+      else toast(`🔁 ${nomeBlocco(b)}: ${testoTentativi(tentativi)}`, { tipo: 'ok', durata: 2000 });
+    } else {
+      dati.esegui('logAttempt', { tentativo: { id: nuovoId('t'), blocco_id: id, data: oggiISO(), tentativi, nota: '' } });
     }
-    const az = e.target.closest('[data-azione]');
-    if (!az) return;
-    if (az.dataset.azione === 'altri') { propostaIds = null; render(); }
-    if (az.dataset.azione === 'inizia') avviaTimer(imp, leggiConBlocchi() && dati.haDati() ? proposta().blocchi : []);
-  });
+    seduta.esiti[id] = { ok, tentativi };
+    salva();
+    render();
+  }
+
+  async function fineSeduta() {
+    const n = Object.keys(seduta.esiti).length;
+    if (!n && !seduta.ditaFatta && !(await conferma({ titolo: 'Chiudere la seduta senza blocchi segnati?', ok: 'Chiudi' }))) return;
+    dati.esegui('logSession', {
+      seduta: {
+        id: seduta.id, data: seduta.data, tipo: seduta.tipo, versione: seduta.versione || '',
+        forma: seduta.forma || '', termometro: seduta.termometro || '', dita: seduta.ditaFatta ? (seduta.dita || '') : '',
+        blocchi: n, durata_min: Math.min(600, Math.max(1, Math.round((Date.now() - seduta.inizio) / 60000))), note: '',
+      },
+    });
+    scriviSeduta(null);
+    seduta = null;
+    toast('Seduta salvata 💪', { tipo: 'ok' });
+    render();
+    main.scrollTop = 0;
+  }
+
+  function aggiornaRecupero() {
+    const el = main.querySelector('#recupero-tempo');
+    if (!el) return;
+    const resta = Math.max(0, Math.round((fineRecupero - Date.now()) / 1000));
+    el.textContent = fineRecupero && resta > 0 ? `${Math.floor(resta / 60)}:${String(resta % 60).padStart(2, '0')}` : (fineRecupero ? 'Via! 💪' : '');
+    if (fineRecupero && resta === 0) {
+      clearInterval(timerRecupero);
+      fineRecupero = 0;
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    }
+  }
+
+  async function profiloAtleta() {
+    const stato = dati.getStato();
+    const p = stato.profilo || {};
+    const dlg = $('#dlg-atleta');
+    const { azione, valori } = await apriModulo(dlg, {
+      valori: {
+        anno_nascita: p.anno_nascita || '', sesso: p.sesso || '', peso: p.peso || '', altezza: p.altezza || '', apertura: p.apertura || '',
+        anni_arrampicata: p.anni_arrampicata ?? '', anni_allenamento: p.anni_allenamento ?? '', sedute_settimana: p.sedute_settimana || 2,
+        infortunio_attuale: p.infortunio_attuale || '', infortuni_passati: p.infortuni_passati || '', obiettivo: p.obiettivo || '', grado_dichiarato: p.grado_dichiarato || '',
+      },
+      prepara: (form) => {
+        const sel = form.elements.grado_dichiarato;
+        if (!sel.options.length) sel.innerHTML = opzioniGradi('Non so');
+        sel.value = p.grado_dichiarato || '';
+      },
+      valida: (v) => {
+        const errori = [];
+        const anno = Number(oggiISO().slice(0, 4));
+        if (v.anno_nascita && !(Number(v.anno_nascita) >= 1930 && Number(v.anno_nascita) <= anno - 10)) errori.push('Anno di nascita non valido.');
+        if (v.peso && !(Number(String(v.peso).replace(',', '.')) >= 30 && Number(String(v.peso).replace(',', '.')) <= 160)) errori.push('Peso tra 30 e 160 kg.');
+        return errori;
+      },
+    });
+    if (azione !== 'ok') return;
+    const num = (x) => (x === '' ? '' : Number(String(x).replace(',', '.')));
+    dati.esegui('saveProfile', {
+      profilo: {
+        anno_nascita: num(valori.anno_nascita), sesso: valori.sesso, peso: num(valori.peso), altezza: num(valori.altezza), apertura: num(valori.apertura),
+        anni_arrampicata: num(valori.anni_arrampicata), anni_allenamento: num(valori.anni_allenamento), sedute_settimana: num(valori.sedute_settimana),
+        infortunio_attuale: valori.infortunio_attuale.trim(), infortuni_passati: valori.infortuni_passati.trim(), obiettivo: valori.obiettivo.trim(),
+        grado_dichiarato: valori.grado_dichiarato,
+      },
+    });
+    toast('Profilo atleta salvato', { tipo: 'ok' });
+  }
+
+  async function nuovoTest(tipo) {
+    const stato = dati.getStato();
+    const dlg = $('#dlg-test');
+    const { azione, valori } = await apriModulo(dlg, {
+      valori: { tipo, data: oggiISO(), peso_corpo: (stato.profilo && stato.profilo.peso) || '', zavorra: '', braccio: '', nota: '' },
+      prepara: (form) => {
+        form.elements.data.max = oggiISO();
+        const aggiorna = () => {
+          const pinza = form.elements.tipo.value === 'pinza';
+          form.querySelector('[data-campo=braccio]').hidden = !pinza;
+          form.querySelector('[data-campo=etichetta-carico]').textContent = pinza ? 'Carico sollevato (kg)' : 'Zavorra (kg; negativa se alleggerito)';
+        };
+        form.elements.tipo.onchange = aggiorna;
+        aggiorna();
+      },
+      valida: (v) => {
+        const errori = [];
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v.data)) errori.push('Inserisci la data.');
+        if (!(Number(String(v.peso_corpo).replace(',', '.')) >= 30)) errori.push('Scrivi il tuo peso.');
+        if (v.zavorra === '' || !Number.isFinite(Number(String(v.zavorra).replace(',', '.')))) errori.push('Scrivi il carico.');
+        return errori;
+      },
+    });
+    if (azione !== 'ok') return;
+    const num = (x) => Number(String(x).replace(',', '.'));
+    dati.esegui('logTest', {
+      test: { id: nuovoId('f'), data: valori.data, tipo: valori.tipo, peso_corpo: num(valori.peso_corpo), zavorra: num(valori.zavorra), braccio: valori.tipo === 'pinza' ? valori.braccio : '', nota: valori.nota.trim() },
+    });
+    toast('Test salvato', { tipo: 'ok' });
+  }
+
   main.addEventListener('change', (e) => {
-    if (e.target.matches('.campo-num input')) imposta({ [e.target.name]: e.target.value });
-    if (e.target.id === 'tb-blocchi') {
-      salvaConBlocchi(e.target.checked);
+    if (!seduta) return;
+    if (e.target.id === 'sel-termometro') {
+      seduta.termometro = Number(e.target.value) || null;
+      if (seduta.forma) aggiornaConsiglio();
+      salva();
+    } else if (e.target.name === 'versione') {
+      seduta.versioneScelta = e.target.value;
+      salva();
+    } else if (e.target.id === 'sel-dita') {
+      seduta.dita = e.target.value;
+      salva();
       render();
-      $('#tb-blocchi', main)?.focus(); // il ridisegno non deve far perdere il punto a chi usa la tastiera
+    }
+  });
+
+  function aggiornaConsiglio() {
+    const consigliata = versioneConsigliata({ forma: seduta.forma, termometro: seduta.termometro, solito: termometroSolito(dati.getStato().sedute || []) });
+    seduta.versioneConsigliata = consigliata;
+    seduta.versioneScelta = consigliata;
+  }
+
+  main.addEventListener('click', async (e) => {
+    const el = e.target.closest('[data-azione]');
+    if (!el) return;
+    switch (el.dataset.azione) {
+      case 'inizia': inizia(el.dataset.tipo); break;
+      case 'annulla-seduta':
+        if (await conferma({ titolo: 'Annullare la seduta?', testo: 'I blocchi già segnati restano nel diario.', ok: 'Annulla seduta', pericolo: true })) {
+          scriviSeduta(null); seduta = null; render();
+        }
+        break;
+      case 'riscaldato': {
+        e.preventDefault();
+        const id = el.dataset.id;
+        seduta.riscaldati = seduta.riscaldati.includes(id) ? seduta.riscaldati.filter((x) => x !== id) : [...seduta.riscaldati, id];
+        salva(); render();
+        break;
+      }
+      case 'vai-termometro': seduta.fase = 'termometro'; salva(); render(); break;
+      case 'forma': seduta.forma = Number(el.dataset.valore); aggiornaConsiglio(); salva(); render(); break;
+      case 'vai-principale': vaiPrincipale(); break;
+      case 'esito': segnaEsito(el.dataset.id, el.dataset.ok === '1'); break;
+      case 'recupero':
+        clearInterval(timerRecupero);
+        fineRecupero = Date.now() + Number(el.dataset.secondi) * 1000;
+        timerRecupero = setInterval(aggiornaRecupero, 500);
+        aggiornaRecupero();
+        break;
+      case 'apri-timer': {
+        const pr = PROTOCOLLI[el.dataset.id];
+        seduta.dita = el.dataset.id;
+        salva();
+        try {
+          localStorage.setItem(K_TIMER, JSON.stringify(pr.timer));
+          localStorage.setItem(K_TIMER_BLOCCHI, '0');
+        } catch (err) { /* niente */ }
+        location.hash = '#/timer';
+        break;
+      }
+      case 'dita-fatta':
+        seduta.ditaFatta = !seduta.ditaFatta;
+        if (!seduta.dita) { const sel = main.querySelector('#sel-dita'); seduta.dita = sel ? sel.value : ''; }
+        salva(); render();
+        break;
+      case 'fine-seduta': fineSeduta(); break;
+      case 'atleta': profiloAtleta(); break;
+      case 'nuovo-test': nuovoTest(el.dataset.tipo || 'sosp20'); break;
+      case 'cancella-seduta':
+        if (await conferma({ titolo: 'Cancellare questa seduta?', testo: 'Le salite segnate restano.', ok: 'Cancella', pericolo: true })) dati.esegui('deleteSession', { id: el.dataset.id });
+        break;
+      case 'cancella-test':
+        if (await conferma({ titolo: 'Cancellare questo test?', ok: 'Cancella', pericolo: true })) dati.esegui('deleteTest', { id: el.dataset.id });
+        break;
+      default:
     }
   });
 
   render();
   return {
     aggiorna() {
-      // i dati nuovi non devono cancellare un numero che stai scrivendo
-      if (!main.contains(document.activeElement) || document.activeElement === document.body) render();
+      // Mentre scrivi i tentativi non ridisegnare tutto (perderesti la scelta nei menu)
+      if (main.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
+      render();
     },
+    smonta() { clearInterval(timerRecupero); },
   };
-}
-
-/* ---------- Timer a tutto schermo ---------- */
-
-/*
- * Bip: onda quadra a volume quasi pieno e costante (non sfumato), tra 1 e 2 kHz, dove l'altoparlante
- * del telefono rende di più. Misurati in Edge con un filtro che imita l'altoparlante: da 15 a 31 dB
- * sopra i bip di prima (sinusoidi sfumate, quella del riposo a 440 Hz si sentiva appena). Picco 0,8: niente
- * distorsione, purché due bip non si sovrappongano (vedi tick).
- */
-const VOLUME = 0.85;
-const BIP = {
-  conto: [1500, 0.15], // 3, 2, 1
-  lavoro: [2000, 0.5],
-  riposo: [1000, 0.5],
-};
-let audio = null;
-function preparaAudio() {
-  // iPhone: col tipo "playback" i suoni partono anche con l'interruttore del silenzioso (iOS 16.4+).
-  // Va impostato prima di far partire l'audio.
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* niente */ }
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return;
-  try {
-    audio = audio || new AC();
-    riprendiAudio();
-  } catch (e) { audio = null; }
-}
-// iOS sospende l'audio se l'app va in secondo piano o arriva una chiamata ("interrupted")
-function riprendiAudio() {
-  if (audio && audio.state !== 'running') audio.resume().catch(() => {});
-}
-function chiudiAudio() {
-  try { if (audio && audio.state === 'running') audio.suspend().catch(() => {}); } catch (e) { /* niente */ }
-  try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) { /* niente */ }
-}
-function bip([freq, durata]) {
-  if (!audio) return;
-  try {
-    const t = audio.currentTime + 0.005;
-    const osc = audio.createOscillator();
-    const g = audio.createGain();
-    osc.type = 'square';
-    osc.frequency.value = freq;
-    // attacco e rilascio di pochi millisecondi: niente "clic", il resto a volume pieno
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(VOLUME, t + 0.005);
-    g.gain.setValueAtTime(VOLUME, t + durata - 0.03);
-    g.gain.linearRampToValueAtTime(0, t + durata);
-    osc.connect(g).connect(audio.destination);
-    osc.start(t);
-    osc.stop(t + durata + 0.02);
-  } catch (e) { /* niente */ }
-}
-
-function avviaTimer(imp, blocchi) {
-  const dlg = $('#dlg-timer');
-  const fasi = fasiTabata(imp);
-  if (!fasi.length || dlg.open) return;
-  preparaAudio(); // qui siamo dentro il tocco su "Inizia": iOS permette l'audio solo così
-
-  const box = $('.timer', dlg);
-  const el = (c) => box.querySelector(`[data-campo=${c}]`);
-  const stato = dati.getStato();
-  const bloccoDelRound = (r) => (blocchi.length ? blocchi[(Math.max(r, 1) - 1) % blocchi.length] : null);
-  let pannello = null;
-  const contPannello = $('#timer-pannello', dlg);
-  contPannello.innerHTML = '';
-  if (blocchi.length) {
-    pannello = new Pannello(contPannello, { src: CONFIG.FOTO_PANNELLO, raggio: CONFIG.RAGGIO_PRESA, modalita: 'vista' });
-    pannello.setPrese(stato.prese);
-  }
-  contPannello.parentElement.hidden = !blocchi.length;
-  box.classList.toggle('solo', !blocchi.length); // solo il timer, a cifre più grandi
-
-  let inizio = performance.now();
-  let pausaDa = null;
-  let indice = -1;
-  let ultimoSecondo = null;
-  let intervallo = 0;
-  let sveglia = null;
-  let finito = false;
-
-  async function tieniAcceso() {
-    try { if ('wakeLock' in navigator) sveglia = await navigator.wakeLock.request('screen'); } catch (e) { sveglia = null; }
-  }
-  function lasciaSpegnere() {
-    try { if (sveglia) sveglia.release(); } catch (e) { /* niente */ }
-    sveglia = null;
-  }
-  const alRitorno = () => {
-    if (document.visibilityState !== 'visible' || finito) return;
-    riprendiAudio();
-    if (!pausaDa) tieniAcceso();
-  };
-
-  function mostraBlocco(f) {
-    const r = f.tipo === 'riposo' ? f.round + 1 : f.round;
-    const b = bloccoDelRound(r);
-    el('blocco').innerHTML = b
-      ? `${f.tipo === 'lavoro' ? '' : `<span class="testo-tenue">${f.tipo === 'riposo' ? 'Prossimo' : 'Primo'}:</span> `}<span class="grado mini ${classeGrado(b.grado)}">${esc(testoGrado(b))}</span> <b>${esc(nomeBlocco(b))}</b>`
-      : '';
-    if (pannello && b) pannello.setStati(new Map(b.prese.map((p) => [p.id, p.tipo])));
-  }
-
-  function cambiaFase(f) {
-    box.dataset.fase = f.tipo;
-    el('fase').textContent = NOMI_FASE[f.tipo];
-    el('round').textContent = f.round ? `Round ${f.round} di ${imp.round}` : `${imp.round} round`;
-    el('annuncio').textContent = `${NOMI_FASE[f.tipo]}${f.round ? `, round ${f.round} di ${imp.round}` : ''}`;
-    mostraBlocco(f);
-    if (f.tipo === 'lavoro') { bip(BIP.lavoro); navigator.vibrate?.(250); } else if (f.tipo === 'riposo') { bip(BIP.riposo); navigator.vibrate?.([100, 80, 100]); }
-  }
-
-  function fine() {
-    finito = true;
-    clearInterval(intervallo);
-    lasciaSpegnere();
-    box.dataset.fase = 'fine';
-    el('fase').textContent = 'Finito!';
-    el('round').textContent = `${imp.round} round · ${mmss(durataTabata(imp))}`;
-    el('tempo').textContent = '🎉';
-    el('avanzamento').style.width = '100%';
-    el('annuncio').textContent = 'Training finito';
-    el('blocco').textContent = '';
-    $('[data-timer=pausa]', dlg).hidden = true;
-    $('[data-timer=stop]', dlg).textContent = 'Chiudi';
-    bip(BIP.conto); setTimeout(() => bip(BIP.conto), 220); setTimeout(() => bip([BIP.lavoro[0], 0.6]), 440);
-    navigator.vibrate?.([200, 100, 200, 100, 400]);
-    festeggia();
-  }
-
-  function tick() {
-    if (pausaDa || finito) return;
-    const t = (performance.now() - inizio) / 1000;
-    let prima = 0;
-    let i = 0;
-    for (; i < fasi.length && t >= prima + fasi[i].durata; i++) prima += fasi[i].durata;
-    if (i >= fasi.length) { fine(); return; }
-    const f = fasi[i];
-    const nuova = i !== indice;
-    if (nuova) { indice = i; ultimoSecondo = null; cambiaFase(f); }
-    const resto = Math.max(1, Math.ceil(prima + f.durata - t));
-    if (resto !== ultimoSecondo) {
-      ultimoSecondo = resto;
-      el('tempo').textContent = mmss(resto);
-      // in una fase di 3 secondi o meno il bip del cambio fase vale già come "3": due insieme distorcono
-      const haGiaSuonato = nuova && f.tipo !== 'preparazione';
-      if (resto <= 3 && !haGiaSuonato) bip(BIP.conto);
-    }
-    el('avanzamento').style.width = `${Math.min(100, ((t - prima) / f.durata) * 100)}%`;
-  }
-
-  function pausa() {
-    const btn = $('[data-timer=pausa]', dlg);
-    if (pausaDa) {
-      inizio += performance.now() - pausaDa;
-      pausaDa = null;
-      btn.textContent = 'Pausa';
-      box.classList.remove('in-pausa');
-      riprendiAudio(); // il tocco su "Riprendi" permette a iOS di ripartire se l'aveva sospeso
-      tieniAcceso();
-    } else {
-      pausaDa = performance.now();
-      btn.textContent = 'Riprendi';
-      box.classList.add('in-pausa');
-      lasciaSpegnere();
-    }
-  }
-
-  function alClick(e) {
-    const b = e.target.closest('[data-timer]');
-    if (!b) return;
-    if (b.dataset.timer === 'pausa') pausa();
-    else dlg.close();
-  }
-  function allaChiusura() {
-    finito = true;
-    clearInterval(intervallo);
-    lasciaSpegnere();
-    chiudiAudio(); // libera l'audio: la musica di altre app può ripartire
-    document.removeEventListener('visibilitychange', alRitorno);
-    dlg.removeEventListener('click', alClick);
-    if (pannello) pannello.distruggi();
-    contPannello.innerHTML = '';
-    box.classList.remove('in-pausa');
-  }
-
-  // stato iniziale
-  $('[data-timer=pausa]', dlg).hidden = false;
-  $('[data-timer=pausa]', dlg).textContent = 'Pausa';
-  $('[data-timer=stop]', dlg).textContent = 'Stop';
-  dlg.addEventListener('click', alClick);
-  dlg.addEventListener('close', allaChiusura, { once: true });
-  document.addEventListener('visibilitychange', alRitorno);
-  dlg.showModal();
-  tieniAcceso();
-  inizio = performance.now();
-  tick();
-  intervallo = setInterval(tick, 200);
 }

@@ -11,6 +11,7 @@ import * as vEditor from './viste/editor.js';
 import * as vMappa from './viste/mappa.js';
 import * as vProfilo from './viste/profilo.js';
 import * as vTraining from './viste/training.js';
+import * as vTimer from './viste/timer.js';
 import * as vUtenti from './viste/utenti.js';
 
 const ROTTE = [
@@ -20,6 +21,7 @@ const ROTTE = [
   { re: /^#\/nuovo$/, vista: vEditor, tab: 'nuovo' },
   { re: /^#\/modifica\/([\w-]+)$/, vista: vEditor, tab: 'blocchi' },
   { re: /^#\/training$/, vista: vTraining, tab: 'training' },
+  { re: /^#\/timer$/, vista: vTimer, tab: 'timer' },
   { re: /^#\/profilo$/, vista: vProfilo, tab: 'profilo' },
   { re: /^#\/mappa$/, vista: vMappa, tab: 'profilo' },
   { re: /^#\/utenti$/, vista: vUtenti, tab: 'profilo' },
