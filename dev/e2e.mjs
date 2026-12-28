@@ -690,6 +690,7 @@ try {
     await attendi(`!!document.querySelector('.dita-card')`);
     await scatta('11c-seduta');
     if (await conta('[data-azione=apri-timer]')) {
+      assert.ok(await conta('.dita-card .disegno-bm, .dita-card .disegno-campus, .dita-card .elenco-istruzioni'), 'scheda dell\'attrezzo nella seduta');
       await clic('[data-azione=apri-timer]');
       await attendi(`location.hash === '#/timer' && document.querySelectorAll('.campo-num').length === 4`);
       const imp = await p.valuta(`JSON.parse(localStorage.getItem('cb.training'))`);
@@ -737,6 +738,25 @@ try {
     await attendi(`!!document.querySelector('#pan-diario li.provato')`, { messaggio: 'provato nel diario' });
     await scatta('11d-diario-provato');
     await clic('#tab-riepilogo');
+  });
+
+  await passo('schede attrezzi: Beastmaker disegnato con le prese, pan Güllich con le mosse', async () => {
+    await vai('#/schede');
+    await attendi(`document.querySelectorAll('.lista-schede li').length === 8`, { messaggio: '8 schede' });
+    await vai('#/scheda/bm1000-rip');
+    await attendi(`document.querySelectorAll('.disegno-bm').length === 3`, { messaggio: '3 esercizi col disegno' });
+    assert.equal(await conta('.esercizi-bm li:first-child .bm-presa.accesa'), 4, 'tacca grande e media, a sinistra e a destra');
+    await scatta('12a-scheda-bm1000');
+    await vai('#/scheda/bm2000-rip');
+    await attendi(`document.querySelectorAll('.disegno-bm').length === 5`);
+    await scatta('12b-scheda-bm2000');
+    await vai('#/scheda/campus-3');
+    await attendi(`document.querySelectorAll('.disegno-campus').length >= 5`, { messaggio: 'problemi sul 3 cm' });
+    await scatta('12c-scheda-campus3');
+    await vai('#/scheda/campus-2');
+    await attendi(`document.querySelectorAll('.disegno-campus').length >= 5`);
+    assert.match(await testo('.scheda'), /1 cm/, 'spiega perché la destra non si usa');
+    await scatta('12d-scheda-campus2');
   });
 
   await passo('timer: tabata impostabile, solo timer di base, blocchi a scelta, timer fino alla fine', async () => {

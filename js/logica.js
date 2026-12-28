@@ -594,15 +594,20 @@ export const PROTOCOLLI = {
     istruzioni: ['Una volta ogni tanto il test: il carico più alto che sollevi per 7 secondi, per braccio.', 'Allenamento: 5 × 10 secondi al 90% di quel carico per braccio, alternando le braccia; 3 minuti tra le serie.', 'Braccio dritto, si spinge con le gambe.'],
     timer: { lavoro: 10, riposo: 30, round: 10, preparazione: 10 },
   },
+  'campus-piedi': {
+    attrezzo: 'Pan Güllich', nome: 'Coi piedi, listelli da 3 cm',
+    istruzioni: ['Prima almeno 20 minuti di arrampicata.', 'Piedi sulla base, listelli di sinistra (3 cm), mano aperta o semiarcuata, mai arcuata.', '20–30 minuti al massimo, 2–3 minuti tra le serie, 4 tra un esercizio e l\'altro.', 'Dopo, 2 giorni senza dita.'],
+    timer: { lavoro: 10, riposo: 150, round: 6, preparazione: 10 },
+  },
   'campus-3': {
-    attrezzo: 'Pan Güllich', nome: 'Listello da 3 cm',
-    istruzioni: ['Prima almeno 20 minuti di arrampicata.', 'Scale (1-2-3…) e scale lunghe (1-3-5…), mano aperta o semiarcuata, mai arcuata; niente discese.', '8–12 serie, 2 minuti di recupero, al massimo 40 minuti. Smetti dopo due serie che peggiorano.', 'Dopo, 2 giorni senza dita.'],
+    attrezzo: 'Pan Güllich', nome: 'Listelli da 3 cm',
+    istruzioni: ['Prima almeno 20 minuti di arrampicata.', 'Listelli di sinistra (3 cm), mano aperta o semiarcuata, mai arcuata; niente discese.', 'Al massimo 40 minuti e circa 15 serie per mano di partenza. Smetti dopo due serie che peggiorano.', 'Dopo, 2 giorni senza dita.'],
     timer: { lavoro: 10, riposo: 120, round: 10, preparazione: 10 },
   },
   'campus-2': {
-    attrezzo: 'Pan Güllich', nome: 'Listello da 2 cm',
-    istruzioni: ['Come sul 3 cm, solo dopo almeno 4 sedute sul 3 cm.', 'Scale e scale lunghe, mai mano arcuata, niente discese; 8–12 serie, 2 minuti di recupero.', 'Dopo, 2 giorni senza dita.'],
-    timer: { lavoro: 10, riposo: 120, round: 10, preparazione: 10 },
+    attrezzo: 'Pan Güllich', nome: 'Listelli centrali da 2 cm',
+    istruzioni: ['Solo dopo almeno 4 sedute sul 3 cm.', 'Riscaldamento sul 3 cm, poi i listelli corti al centro (2 cm): mai mano arcuata, niente discese.', '4 serie per esercizio, 2–3 minuti di recupero, al massimo 40 minuti.', 'Dopo, 2 giorni senza dita. I listelli di destra (1 cm) non si usano per lanciare.'],
+    timer: { lavoro: 10, riposo: 150, round: 8, preparazione: 10 },
   },
 };
 
@@ -610,8 +615,8 @@ export const PROTOCOLLI = {
  * Protocolli per le dita proponibili oggi, con i requisiti (grado limite, test, anni) e i limiti di
  * frequenza: al massimo 2 sedute di dita a settimana, 48 ore tra due, pan Güllich una volta a settimana.
  */
-export function protocolliDita({ profilo = null, livello = null, test = [], sedute = [], oggi }) {
-  if (profilo && profilo.infortunio_attuale) return { proposti: [], bloccati: [], motivo: 'Con un infortunio in corso niente dita.' };
+export function protocolliDita({ profilo = null, livello = null, test = [], sedute = [], oggi, soloRequisiti = false }) {
+  if (profilo && profilo.infortunio_attuale && !soloRequisiti) return { proposti: [], bloccati: [], motivo: 'Con un infortunio in corso niente dita.' };
   const L = livello ? Math.round(livello.limite) : null;
   const anni = Number(profilo && profilo.anni_arrampicata) || 0;
   const conDita = sedute.filter((s) => s.dita && s.data <= oggi);
@@ -626,18 +631,20 @@ export function protocolliDita({ profilo = null, livello = null, test = [], sedu
   let motivo = '';
   if (ultimi7.length >= 2) motivo = 'Hai già fatto 2 sedute di dita negli ultimi 7 giorni.';
   else if (ultima && giorniTra(ultima, oggi) < 2) motivo = 'Servono 48 ore tra due sedute di dita.';
-  if (motivo) return { proposti: [], bloccati: [], motivo };
+  if (motivo && !soloRequisiti) return { proposti: [], bloccati: [], motivo };
 
+  const campusLibero = campusSett === 0 && (!ultimoCampus || giorniTra(ultimoCampus, oggi) >= 3);
   const req = {
     'test-sosp20': [L !== null && L >= 6, 'dal 6B'],
     'bm1000-rip': [L !== null && L >= 6, 'dal 6B'],
     'bm1000-max': [perc !== null && perc >= 100, 'dopo un test in cui tieni 7 s a peso corporeo sul 20 mm'],
     'bm2000-rip': [L !== null && L >= 9, 'dal 6C+'],
     pinza: [L !== null && L >= 7, 'dal 6B+'],
-    'campus-3': [L !== null && L >= 10 && anni >= 2 && campusSett === 0 && (!ultimoCampus || giorniTra(ultimoCampus, oggi) >= 3), 'dal 7A, con almeno 2 anni di arrampicata, una volta a settimana'],
-    'campus-2': [L !== null && L >= 11 && anni >= 2 && sedute3 >= 4 && campusSett === 0 && (!ultimoCampus || giorniTra(ultimoCampus, oggi) >= 3), 'dal 7A+, dopo 4 sedute sul 3 cm'],
+    'campus-piedi': [L !== null && L >= 7 && anni >= 1 && campusLibero, 'dal 6B+, con almeno un anno di arrampicata, una volta a settimana'],
+    'campus-3': [L !== null && L >= 10 && anni >= 2 && campusLibero, 'dal 7A, con almeno 2 anni di arrampicata, una volta a settimana'],
+    'campus-2': [L !== null && L >= 11 && anni >= 2 && sedute3 >= 4 && campusLibero, 'dal 7A+, dopo 4 sedute sul 3 cm'],
   };
-  const ordine = [...(testScaduto ? ['test-sosp20'] : []), 'campus-2', 'campus-3', 'bm1000-max', 'bm2000-rip', 'bm1000-rip', 'pinza'];
+  const ordine = [...(testScaduto ? ['test-sosp20'] : []), 'campus-2', 'campus-3', 'bm1000-max', 'bm2000-rip', 'bm1000-rip', 'campus-piedi', 'pinza'];
   const proposti = [];
   const bloccati = [];
   for (const id of Object.keys(PROTOCOLLI)) {
@@ -645,10 +652,12 @@ export function protocolliDita({ profilo = null, livello = null, test = [], sedu
     if (!ok) bloccati.push({ id, requisito });
   }
   for (const id of ordine) if (req[id][0]) proposti.push(id);
-  // Il 2 cm sostituisce il 3 cm; il test si propone solo quando serve
-  const finali = proposti.filter((id) => !(id === 'campus-3' && proposti.includes('campus-2')));
+  // Il 2 cm sostituisce il 3 cm, il 3 cm sostituisce quello coi piedi; il test si propone solo quando serve
+  const finali = proposti.filter((id) => !(id === 'campus-3' && proposti.includes('campus-2')) && !(id === 'campus-piedi' && (proposti.includes('campus-3') || proposti.includes('campus-2'))));
   const zavorra = sosp && perc !== null ? Math.round((0.85 * (Number(sosp.peso_corpo) + Number(sosp.zavorra || 0)) - Number(sosp.peso_corpo)) * 2) / 2 : null;
-  return { proposti: finali, bloccati, motivo: '', testScaduto, percentuale: perc, zavorraMax: zavorra };
+  // soloRequisiti: per l'elenco delle schede (cosa è sbloccato per il tuo livello, a prescindere da oggi)
+  const requisiti = Object.fromEntries(Object.entries(req).map(([id, [ok, testo]]) => [id, { ok, testo }]));
+  return { proposti: finali, bloccati, motivo, testScaduto, percentuale: perc, zavorraMax: zavorra, requisiti };
 }
 
 export const FILTRI_DEFAULT = Object.freeze({

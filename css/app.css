@@ -915,3 +915,41 @@ dialog.dlg-timer {
   .esito-azioni { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .esito-azioni select { grid-column: 1 / -1; }
 }
+
+/* ---------- Schede attrezzi: Beastmaker e pan Güllich ---------- */
+.scheda { display: grid; gap: 12px; }
+.scheda h4 { margin: 0; font-size: .98rem; }
+.esercizi-bm { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; counter-reset: es; }
+.esercizi-bm li { display: grid; gap: 6px; padding: 10px; border-radius: 12px; background: var(--bg); counter-increment: es; }
+.esercizi-bm li h4::before { content: counter(es) ". "; color: var(--accento); }
+.esercizi-bm p, .problema-testo p { margin: 0; }
+.disegno-bm { width: 100%; height: auto; display: block; }
+.disegno-bm .bm-legno { fill: #c89a64; stroke: #8a6236; stroke-width: 2; }
+.disegno-bm .bm-giunta { stroke: #8a6236; stroke-width: 1.5; opacity: .6; }
+.disegno-bm .bm-presa rect { fill: #6b4824; stroke: #4a3017; stroke-width: 1; }
+.disegno-bm .bm-presa.bm-alto rect { fill: #a87a46; stroke: none; }
+.disegno-bm .bm-presa text { fill: #fdf2e2; font: 700 15px system-ui, sans-serif; text-anchor: middle; }
+.disegno-bm .bm-presa.accesa rect { fill: var(--accento); stroke: #fff; stroke-width: 3; }
+.disegno-bm .bm-presa.accesa text { fill: var(--accento-testo); }
+.problemi { display: grid; gap: 12px; }
+.problema { display: grid; grid-template-columns: minmax(110px, 36%) minmax(0, 1fr); gap: 12px; padding: 10px; border-radius: 12px; background: var(--bg); align-items: start; }
+.problema.bloccato { opacity: .55; }
+.problema-testo { display: grid; gap: 4px; min-width: 0; }
+.problema .passi { font-weight: 650; font-size: .9rem; }
+.disegno-campus { width: 100%; height: auto; display: block; }
+.disegno-campus .cg-tavola { fill: #d9b98a; stroke: #a5835a; stroke-width: 2; }
+.disegno-campus .cg-listello { fill: #f1dcb6; stroke: #a5835a; stroke-width: 1.5; }
+.disegno-campus .cg-M { fill: #ead2a6; }
+.disegno-campus .cg-D.inutile { opacity: .45; stroke-dasharray: 4 3; }
+.disegno-campus .cg-num { fill: #5a4126; font: 800 16px system-ui, sans-serif; text-anchor: middle; }
+.disegno-campus .cg-lato { fill: #5a4126; font: 800 13px system-ui, sans-serif; text-anchor: middle; }
+.disegno-campus .cg-mano circle { stroke: #fff; stroke-width: 2.5; }
+.disegno-campus .cg-L circle { fill: #2563eb; }
+.disegno-campus .cg-R circle { fill: #ea8a0c; }
+.disegno-campus .cg-mano.tocco circle { fill-opacity: .25; stroke-dasharray: 4 3; stroke: #111; }
+.disegno-campus .cg-mano text { fill: #fff; font: 800 14px system-ui, sans-serif; text-anchor: middle; }
+.disegno-campus .cg-mano.tocco text { fill: #111; }
+.lista-schede { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lista-schede a { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--sup); color: inherit; text-decoration: none; }
+.lista-schede small { display: block; color: var(--tenue); font-size: .8rem; }
+@media (max-width: 380px) { .problema { grid-template-columns: minmax(0, 1fr); } .problema-disegno { max-width: 200px; } }

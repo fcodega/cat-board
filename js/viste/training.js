@@ -12,6 +12,7 @@ import {
 import {
   $, esc, impostaHeader, apriModulo, conferma, toast, classeGrado, testoGrado, nomeBlocco, festeggia, opzioniGradi,
 } from '../ui.js';
+import { htmlScheda } from './schede.js';
 
 const K_SEDUTA = 'cb.seduta';
 const K_TIMER = 'cb.training'; // impostazioni del Timer (vedi timer.js)
@@ -164,7 +165,7 @@ export function monta(main) {
     return `<div class="dita-card">
       <h3>Dita <small>10–15 minuti, subito dopo il riscaldamento</small></h3>
       <label>Oggi <select id="sel-dita">${p.proposti.map((id) => `<option value="${id}" ${id === scelto ? 'selected' : ''}>${esc(PROTOCOLLI[id].attrezzo)} · ${esc(PROTOCOLLI[id].nome)}</option>`).join('')}</select></label>
-      <ul class="elenco-istruzioni">${pr.istruzioni.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+      ${htmlScheda(scelto, { limite: stato.livello ? Math.round(stato.livello.limite) : null, seduta: true })}
       ${scelto === 'bm1000-max' && p.zavorraMax !== null ? `<p class="testo-tenue piccolo">Dal tuo ultimo test: parti da ${p.zavorraMax >= 0 ? '+' : ''}${p.zavorraMax.toLocaleString('it-IT')} kg.</p>` : ''}
       <div class="riga-azioni">
         <button type="button" class="btn" data-azione="apri-timer" data-id="${scelto}">Apri nel Timer</button>
@@ -233,7 +234,7 @@ export function monta(main) {
       ${!stato.profilo && !seduta ? '<p class="avviso">Compila il profilo atleta (in fondo): con età, sedute a settimana e infortuni le proposte sono su misura.</p>' : ''}
       ${htmlSettimana(stato)}
       ${htmlAtleta(stato)}
-      <p class="testo-tenue piccolo">Per un tabata libero c'è il <a href="#/timer">Timer</a>.</p>
+      <p class="testo-tenue piccolo"><a href="#/schede">Schede degli attrezzi</a> (Beastmaker, pinza, pan Güllich) · per un tabata libero c'è il <a href="#/timer">Timer</a>.</p>
     </div>`;
     aggiornaRecupero();
   }

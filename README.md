@@ -230,6 +230,13 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   benchmark fanno da metro, le salite vecchie contano meno. Lo calcola lo script e lo tiene in cache finché i dati
   non cambiano. Nella lista, **Filtri → Per me** mostra solo i blocchi di una fascia. L'admin, in Profilo → Altro,
   vede i **gradi da rivedere** (blocchi che sembrano più facili o più duri del grado segnato).
+- **Schede degli attrezzi** (Training → Schede degli attrezzi, e dentro la seduta): il **Beastmaker 1000 e 2000**
+  disegnati con le prese da usare accese, esercizio per esercizio (presa, impugnatura, tempi, recupero, giri, come
+  renderlo più facile o più difficile), dai piani di Ned Feehally; il **pan Güllich di casa** (file 1–5 ogni 20 cm:
+  sinistra 3 cm, listelli corti centrali 2 cm sfalsati di 10 cm, destra 1 cm che non si usa per lanciare) con i
+  problemi disegnati mossa per mossa (Gradini, Saltagradini, Tocchi, Il massimo, Due mosse al massimo, Botte,
+  Doppio in su; sul 2 cm Gradini fini, Mezze misure, Cambio in corsa, Il serpente…), sbloccati in base al livello.
+  Niente prese al volo in discesa né listelli da 1 cm: le fonti li danno come i più rischiosi.
 - **Timer**: un tabata che ognuno imposta come vuole: **lavoro**, **riposo**, **round** e secondi di
   **preparazione** (con − e + o scrivendo il numero; ci sono anche tre combinazioni rapide). Le impostazioni
   restano salvate sul telefono. **Inizia** apre il timer a tutto schermo: fase, round, secondi in grande,
