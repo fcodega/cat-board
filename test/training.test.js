@@ -27,6 +27,8 @@ describe('fasce e livello', () => {
     assert.equal(testoLivello(livelloDi(11.2, 0.4)).margine, '± ½ grado');
     assert.equal(testoLivello(livelloDi(9, 1.3)).margine, '± 1½ gradi');
     assert.equal(testoLivello(null), null);
+    assert.equal(testoLivello(livelloDi(12.5, 0.7)).grado, '7B/7B+', 'a metà tra due gradi si dicono tutti e due');
+    assert.equal(testoLivello(livelloDi(12.5, 0.7)).gradoTondo, '7B+');
   });
 
   test('la lista si filtra per fascia', () => {

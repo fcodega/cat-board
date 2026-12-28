@@ -403,10 +403,15 @@ export function gradiDellaFascia(livello, fascia) {
 /** "7A+" e "± ½ grado" dal livello. */
 export function testoLivello(livello) {
   if (!livello) return null;
-  const i = Math.min(GRADI.length - 1, Math.max(0, Math.round(livello.limite)));
+  const tondo = (x) => Math.min(GRADI.length - 1, Math.max(0, x));
+  const i = tondo(Math.round(livello.limite));
+  // A metà tra due gradi si dicono tutti e due ("7B/7B+"): arrotondare darebbe una precisione che non c'è
+  const frazione = livello.limite - Math.floor(livello.limite);
+  const grado = frazione >= 0.35 && frazione <= 0.65
+    ? `${GRADI[tondo(Math.floor(livello.limite))]}/${GRADI[tondo(Math.floor(livello.limite) + 1)]}` : GRADI[i];
   const m = Math.max(0.5, Math.round(livello.sd * 2) / 2);
   const margine = m === 0.5 ? '½' : (Number.isInteger(m) ? String(m) : `${Math.floor(m)}½`);
-  return { grado: GRADI[i], margine: `± ${margine} ${m <= 1 ? 'grado' : 'gradi'}`, punteggio: livello.punteggio, provvisorio: !!livello.provvisorio };
+  return { grado, gradoTondo: GRADI[i], margine: `± ${margine} ${m <= 1 ? 'grado' : 'gradi'}`, punteggio: livello.punteggio, provvisorio: !!livello.provvisorio };
 }
 
 /* ---------- Piano della settimana ---------- */

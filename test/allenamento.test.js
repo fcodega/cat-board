@@ -175,3 +175,31 @@ describe('modello del livello (calcolaLivelli_)', () => {
     assert.ok(vecchio.sd >= recente.sd);
   });
 });
+
+describe('livello: salite vecchie e grado flash (1.5.1)', () => {
+  const { gas } = backend();
+  const G = ['6A', '6A+', '6B', '6B+', '6C', '6C+', '7A', '7A+'];
+  const blocchi = G.flatMap((g, i) => [0, 1, 2].map((k) => ({ id: `v${i}_${k}`, g, bench: false })));
+  const vecchia = (u, b) => ({ u, b, d: '2026-10-01', rip: false, p: { e: 'okS' }, voto: '' });
+
+  test('"non flash" senza tentativi (salite di prima) non abbassa chi ha chiuso tutto fino al 7A+', () => {
+    const eventi = blocchi.map((b) => vecchia('a', b.id));
+    const l = gas.calcolaLivelli_({ blocchi, eventi, dichiarati: {}, flash: {} }, '2026-12-28').utenti.a;
+    assert.ok(l.limite >= 10.5, `limite ${l.limite}: chi ha chiuso tutti i 7A+ non sta sotto il 7A/7A+`);
+  });
+
+  test('il grado flash del profilo tiene il livello: flash quasi sempre fino al 6C → limite intorno al 7B', () => {
+    const solo = gas.calcolaLivelli_({ blocchi, eventi: [], dichiarati: {}, flash: { a: '6C' } }, '2026-12-28').utenti.a;
+    assert.ok(Math.abs(solo.limite - 12) < 0.5, `limite ${solo.limite}`);
+    assert.equal(solo.salite, 0, 'le prove "virtuali" del profilo non contano come salite');
+    const conSalite = gas.calcolaLivelli_({ blocchi, eventi: blocchi.map((b) => vecchia('a', b.id)), dichiarati: { a: '7C' }, flash: { a: '6C' } }, '2026-12-28').utenti.a;
+    assert.ok(conSalite.limite > 11 && conSalite.limite < 13.5, `limite ${conSalite.limite}`);
+  });
+
+  test('il profilo salva il grado flash', () => {
+    const b = backend();
+    b.ok({ action: 'saveProfile', token: b.tok.marco, profilo: { grado_flash: '6C', sedute_settimana: 2 } });
+    assert.equal(b.tutto(b.tok.marco).profilo.grado_flash, '6C');
+    b.ko({ action: 'saveProfile', token: b.tok.marco, profilo: { grado_flash: '9X' } }, 'NON_VALIDO');
+  });
+});

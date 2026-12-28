@@ -158,7 +158,7 @@ export function monta(main) {
 
         ${pannello('riepilogo', `
           ${liv ? `<a class="riga-livello" href="#/training"><span>Livello</span>
-            <b><span class="grado mini ${classeGrado(liv.grado)}">${esc(liv.grado)}</span></b>
+            <b><span class="grado mini ${classeGrado(liv.gradoTondo)}">${esc(liv.grado)}</span></b>
             <span class="testo-tenue">${esc(liv.margine)} · ${liv.punteggio} punti${liv.provvisorio ? ' · provvisorio' : ''}</span></a>` : ''}
           <div class="tessere">
             <div class="tessera"><b>${st.nBlocchi}</b><span>blocchi saliti</span></div>

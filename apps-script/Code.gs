@@ -19,7 +19,7 @@
  * Tutti i permessi sono verificati qui, non solo nell'interfaccia.
  */
 
-const VERSIONE = '1.5.0';
+const VERSIONE = '1.5.1';
 
 const SESSIONE_GIORNI = 180;              // durata del login sul telefono
 const MAX_TENTATIVI = 5;                  // PIN sbagliati per nome prima del blocco temporaneo
@@ -57,7 +57,7 @@ const SCHEMI = {
   provati: { colonne: ['id', 'utente_id', 'blocco_id', 'data', 'tentativi', 'nota'], tipi: { data: 'data', tentativi: 'num' } },
   profili: {
     colonne: ['utente_id', 'anno_nascita', 'sesso', 'peso', 'altezza', 'apertura', 'anni_arrampicata', 'anni_allenamento',
-      'sedute_settimana', 'infortunio_attuale', 'infortuni_passati', 'obiettivo', 'grado_dichiarato', 'aggiornato_il'],
+      'sedute_settimana', 'infortunio_attuale', 'infortuni_passati', 'obiettivo', 'grado_dichiarato', 'aggiornato_il', 'grado_flash'],
     tipi: { anno_nascita: 'num', peso: 'num', altezza: 'num', apertura: 'num', anni_arrampicata: 'num', anni_allenamento: 'num', sedute_settimana: 'num' },
   },
   test_forza: {
@@ -365,6 +365,7 @@ const MODELLO = {
   emivita: 180,     // giorni: una salita di 6 mesi fa conta la metà
   offsetRip: 1,     // nelle ripetizioni conosci già i movimenti: valgono come un grado più facili
   pesoRip: 0.5,     // e contano la metà
+  pesoVecchie: 0.3, // salite di prima della 1.5.0 senza tentativi: dicono solo "chiuso", spesso ricostruite
   min: -3, max: 25, passo: 0.2, giri: 6,
 };
 // Limite = θ + Δ: con p* = 1 − 0,5^(1/5) per tentativo si chiude una volta su due in 5 tentativi
@@ -383,6 +384,7 @@ function logProva_(x, prova) {
     case 'ok5': return 4 * lq + Math.log(Math.max(1e-12, 1 - Math.exp((k - 4) * lq)));
     case 'ok?': return lq + Math.log(Math.max(1e-12, 1 - Math.exp((k - 1) * lq))); // non flash, tentativi ignoti
     case 'rip?': return Math.log(Math.max(1e-12, 1 - Math.exp(k * lq))); // ripetizione, tentativi ignoti
+    case 'okS': return Math.log(Math.max(1e-12, 1 - Math.exp(5 * lq))); // chiuso in una seduta, flash non registrato
     case 'ko': return prova.n * lq;
     default: return 0;
   }
@@ -436,7 +438,10 @@ function datiModello_(blocchiVivi) {
     let prova;
     if (rip) prova = s.tentativi ? provaDaTentativi_(Number(s.tentativi)) : { e: 'rip?' };
     else if (s.flash) prova = { e: 'ok', n: 1 };
-    else prova = provaDaTentativi_(Number(s.tentativi) || 0);
+    else if (s.tentativi) prova = provaDaTentativi_(Number(s.tentativi));
+    // Prima della 1.5.0 la spunta Flash restava spesso vuota anche quando lo era (e le salite riassegnate non
+    // l'hanno mai avuta): "non flash" senza tentativi vuol dire solo "chiuso", non "fallito al primo tentativo".
+    else prova = s.tipo === 'prima' ? { e: 'ok?' } : { e: 'okS' };
     eventi.push({ u: s.utente_id, b: s.blocco_id, d: s.data, rip: rip, p: prova, voto: rip ? '' : s.grado_proposto });
   });
   tabella_('provati').righe.forEach(function (t) {
@@ -444,11 +449,16 @@ function datiModello_(blocchiVivi) {
     eventi.push({ u: t.utente_id, b: t.blocco_id, d: t.data, rip: false, p: { e: 'ko', n: Math.min(Number(t.tentativi), 5) }, voto: '' });
   });
   const dichiarati = {};
-  tabella_('profili').righe.forEach(function (p) { if (p.grado_dichiarato) dichiarati[p.utente_id] = p.grado_dichiarato; });
+  const flash = {};
+  tabella_('profili').righe.forEach(function (p) {
+    if (p.grado_dichiarato) dichiarati[p.utente_id] = p.grado_dichiarato;
+    if (p.grado_flash) flash[p.utente_id] = p.grado_flash;
+  });
   return {
     blocchi: blocchiVivi.map(function (b) { return { id: b.id, g: b.grado, bench: b.benchmark === true }; }),
     eventi: eventi,
     dichiarati: dichiarati,
+    flash: flash,
   };
 }
 
@@ -487,7 +497,8 @@ function calcolaLivelli_(dati, oggi) {
     (perBlocco[e.b] = perBlocco[e.b] || []).push(e);
   });
   const utenti = Object.keys(perUtente);
-  Object.keys(dati.dichiarati).forEach(function (u) { if (utenti.indexOf(u) < 0) utenti.push(u); });
+  const flashDich = dati.flash || {};
+  Object.keys(dati.dichiarati).concat(Object.keys(flashDich)).forEach(function (u) { if (utenti.indexOf(u) < 0) utenti.push(u); });
   const theta = {};
   const priorU = {};
   utenti.forEach(function (u) {
@@ -496,25 +507,39 @@ function calcolaLivelli_(dati, oggi) {
       if (e.p.e !== 'ko' && !e.rip && giorni(e.d) <= 365) duro = duro === null ? prior[e.b].mu : Math.max(duro, prior[e.b].mu);
     });
     const dich = GRADI.indexOf(dati.dichiarati[u] || '');
+    const gf = GRADI.indexOf(flashDich[u] || '');
     let mu;
-    if (dich >= 0 && duro !== null) mu = Math.max(duro - 2, Math.min(duro + 2, dich)) - DELTA_LIMITE;
-    else if (dich >= 0) mu = dich - DELTA_LIMITE;
+    let sigma = 1.5;
+    if (gf >= 0) {
+      // "Cosa fai al primo colpo quasi sempre": il dato più diretto sul livello. Vale come 10 tentativi su un
+      // blocco di quel grado, 7 al primo colpo e 3 no: tiene il livello sia verso il basso sia verso l'alto
+      // (le salite segnate sono quasi solo successi e da sole lo farebbero salire).
+      mu = gf + Math.log(7 / 3) / MODELLO.s;
+      for (let i = 0; i < 10; i++) {
+        (perUtente[u] = perUtente[u] || []).push({ u: u, dFisso: gf, d: oggi, rip: false, p: i < 7 ? { e: 'ok', n: 1 } : { e: 'ko', n: 1 }, virtuale: true });
+      }
+    } else if (dich >= 0 && duro !== null) {
+      // Il grado dichiarato conta, ma resta tra il blocco più duro chiuso qui meno uno e più uno
+      mu = Math.max(duro - 1, Math.min(duro + 1, dich)) - DELTA_LIMITE;
+    } else if (dich >= 0) mu = dich - DELTA_LIMITE;
     else if (duro !== null) mu = duro - DELTA_LIMITE;
     else mu = 6 - DELTA_LIMITE; // nessun dato: limite 6B
-    priorU[u] = { mu: mu, sigma: 2 };
+    priorU[u] = { mu: mu, sigma: sigma };
     theta[u] = { media: mu, sd: 2 };
   });
   const diff = {};
   Object.keys(prior).forEach(function (id) { diff[id] = { media: prior[id].mu, sd: prior[id].sigma }; });
 
   const valutaU = function (x, e) {
-    return e.w * logProva_(x - diff[e.b].media + (e.rip ? m.offsetRip : 0), e.p);
+    const d = e.dFisso !== undefined ? e.dFisso : diff[e.b].media;
+    return e.w * logProva_(x - d + (e.rip ? m.offsetRip : 0), e.p);
   };
   const valutaB = function (x, e) {
     return e.wb * logProva_(theta[e.u].media - x + (e.rip ? m.offsetRip : 0), e.p);
   };
+  utenti.forEach(function (u) { (perUtente[u] || []).forEach(function (e) { if (e.virtuale) { e.w = 1; e.wb = 0; } }); });
   dati.eventi.forEach(function (e) {
-    const r = e.rip ? m.pesoRip : 1;
+    const r = (e.rip ? m.pesoRip : 1) * (e.p.e === 'okS' ? m.pesoVecchie : 1);
     e.w = Math.pow(0.5, giorni(e.d) / m.emivita) * r;
     e.wb = r;
   });
@@ -526,7 +551,7 @@ function calcolaLivelli_(dati, oggi) {
   const out = { utenti: {}, blocchi: {} };
   utenti.forEach(function (u) {
     const t = theta[u];
-    const nEff = (perUtente[u] || []).reduce(function (a, e) { return a + e.w; }, 0);
+    const nEff = (perUtente[u] || []).reduce(function (a, e) { return a + (e.virtuale ? 0 : e.w); }, 0);
     const limite = t.media + DELTA_LIMITE;
     out.utenti[u] = {
       theta: tondo(t.media), sd: tondo(t.sd), limite: tondo(limite),
@@ -692,6 +717,8 @@ function saveProfile_(req, me) {
   if (['', 'M', 'F'].indexOf(sesso) < 0) throw errore_('NON_VALIDO', 'Sesso non valido.');
   const grado = String(p.grado_dichiarato || '');
   if (grado && GRADI.indexOf(grado) < 0) throw errore_('NON_VALIDO', 'Grado non valido.');
+  const gradoFlash = String(p.grado_flash || '');
+  if (gradoFlash && GRADI.indexOf(gradoFlash) < 0) throw errore_('NON_VALIDO', 'Grado non valido.');
   const rec = {
     utente_id: me.id,
     anno_nascita: numero_(p.anno_nascita, 1930, anno - 10, 'anno di nascita', true),
@@ -706,6 +733,7 @@ function saveProfile_(req, me) {
     infortuni_passati: testo_(p.infortuni_passati, 300, 'infortuni passati', false),
     obiettivo: testo_(p.obiettivo, 120, 'obiettivo', false),
     grado_dichiarato: grado,
+    grado_flash: gradoFlash,
     aggiornato_il: adesso_(),
   };
   const tab = tabella_('profili');

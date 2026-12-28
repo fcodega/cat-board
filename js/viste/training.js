@@ -67,7 +67,7 @@ export function monta(main) {
     return `<section class="sezione livello-card" aria-labelledby="t-livello">
       <h2 id="t-livello">Il tuo livello</h2>
       <div class="livello-cifre">
-        <div><b class="livello-grado"><span class="grado ${classeGrado(t.grado)}">${esc(t.grado)}</span></b><span>grado limite, ${esc(t.margine)}</span></div>
+        <div><b class="livello-grado"><span class="grado ${classeGrado(t.gradoTondo)}">${esc(t.grado)}</span></b><span>grado limite, ${esc(t.margine)}</span></div>
         <div><b>${t.punteggio}</b><span>punteggio (8A = 1000)</span></div>
       </div>
       ${t.provvisorio ? '<p class="avviso">Provvisorio: servono più salite recenti, meglio coi tentativi.</p>' : ''}
@@ -76,7 +76,7 @@ export function monta(main) {
         <div><dt>Duro</dt><dd>${esc(fascia('duro'))}</dd></div>
         <div><dt>Limite</dt><dd>${esc(fascia('limite'))}</dd></div>
       </dl>
-      <p class="testo-tenue piccolo">Limite: il grado che chiudi una volta su due in 5 buoni tentativi. Si aggiorna a ogni salita.</p>
+      <p class="testo-tenue piccolo">Limite: il grado che chiudi una volta su due in 5 buoni tentativi. Si aggiorna a ogni salita, coi tentativi${stato.profilo && stato.profilo.grado_flash ? ` e con quello che dici nel profilo (flash fino al ${esc(stato.profilo.grado_flash)})` : ''}. ${stato.profilo && stato.profilo.grado_flash ? '' : 'Nel profilo atleta dimmi cosa fai al primo colpo quasi sempre: è il dato che lo rende preciso.'}</p>
     </section>`;
   }
 
@@ -135,7 +135,10 @@ export function monta(main) {
     } else {
       const righe = s.composizione.principale.map((id) => per(id)).filter(Boolean);
       const conRecupero = s.tipo === 'B' || s.tipo === 'C';
-      corpo = `<h3>${esc(info.titolo)}</h3>
+      // Le dita vanno subito dopo il riscaldamento, prima del pannello: mai alla fine, con le dita stanche
+      const dita = htmlDita(stato);
+      corpo = `${dita}
+        <h3>${dita ? '2 · ' : ''}${esc(info.titolo)}</h3>
         <p class="testo-tenue">${esc(info.regola)}</p>
         ${conRecupero ? `<div class="recupero"><button type="button" class="btn" data-azione="recupero" data-secondi="${s.tipo === 'B' ? 240 : 180}">Recupero ${s.tipo === 'B' ? '4' : '3'} min</button><span id="recupero-tempo" aria-live="polite"></span></div>` : ''}
         <ul class="lista-seduta principale">${righe.map((b) => {
@@ -149,7 +152,6 @@ export function monta(main) {
                 <button type="button" class="btn" data-azione="esito" data-ok="0" data-id="${esc(b.id)}">✗ No</button></div>`}
           </li>`;
         }).join('') || '<li class="testo-tenue">Nessun blocco adatto oggi: servono più blocchi graduati in questa fascia.</li>'}</ul>
-        ${htmlDita(stato)}
         <div class="riga-azioni"><button type="button" class="btn primario" data-azione="fine-seduta">Fine seduta</button></div>`;
     }
     return `<section class="sezione seduta" aria-label="Seduta in corso">${testa}${corpo}</section>`;
@@ -163,7 +165,7 @@ export function monta(main) {
     const scelto = seduta.dita || p.proposti[0];
     const pr = PROTOCOLLI[scelto];
     return `<div class="dita-card">
-      <h3>Dita <small>10–15 minuti, subito dopo il riscaldamento</small></h3>
+      <h3>1 · Prima le dita <small>10–15 minuti, adesso che sei caldo e fresco</small></h3>
       <label>Oggi <select id="sel-dita">${p.proposti.map((id) => `<option value="${id}" ${id === scelto ? 'selected' : ''}>${esc(PROTOCOLLI[id].attrezzo)} · ${esc(PROTOCOLLI[id].nome)}</option>`).join('')}</select></label>
       ${htmlScheda(scelto, { limite: stato.livello ? Math.round(stato.livello.limite) : null, seduta: true })}
       ${scelto === 'bm1000-max' && p.zavorraMax !== null ? `<p class="testo-tenue piccolo">Dal tuo ultimo test: parti da ${p.zavorraMax >= 0 ? '+' : ''}${p.zavorraMax.toLocaleString('it-IT')} kg.</p>` : ''}
@@ -196,6 +198,7 @@ export function monta(main) {
       p.peso && `${p.peso} kg`,
       p.anni_arrampicata !== '' && p.anni_arrampicata !== null && p.anni_arrampicata !== undefined && `${p.anni_arrampicata} anni di arrampicata`,
       p.sedute_settimana && `${p.sedute_settimana} sedute a settimana`,
+      p.grado_flash && `flash fino al ${p.grado_flash}`,
       p.grado_dichiarato && `max dichiarato ${p.grado_dichiarato}`,
     ].filter(Boolean).join(' · ') : '';
     return `<section class="sezione" aria-labelledby="t-atleta"><h2 id="t-atleta">Profilo atleta</h2>
@@ -329,12 +332,15 @@ export function monta(main) {
       valori: {
         anno_nascita: p.anno_nascita || '', sesso: p.sesso || '', peso: p.peso || '', altezza: p.altezza || '', apertura: p.apertura || '',
         anni_arrampicata: p.anni_arrampicata ?? '', anni_allenamento: p.anni_allenamento ?? '', sedute_settimana: p.sedute_settimana || 2,
-        infortunio_attuale: p.infortunio_attuale || '', infortuni_passati: p.infortuni_passati || '', obiettivo: p.obiettivo || '', grado_dichiarato: p.grado_dichiarato || '',
+        infortunio_attuale: p.infortunio_attuale || '', infortuni_passati: p.infortuni_passati || '', obiettivo: p.obiettivo || '', grado_dichiarato: p.grado_dichiarato || '', grado_flash: p.grado_flash || '',
       },
       prepara: (form) => {
         const sel = form.elements.grado_dichiarato;
         if (!sel.options.length) sel.innerHTML = opzioniGradi('Non so');
         sel.value = p.grado_dichiarato || '';
+        const selFlash = form.elements.grado_flash;
+        if (!selFlash.options.length) selFlash.innerHTML = opzioniGradi('Non so');
+        selFlash.value = p.grado_flash || '';
       },
       valida: (v) => {
         const errori = [];
@@ -351,7 +357,7 @@ export function monta(main) {
         anno_nascita: num(valori.anno_nascita), sesso: valori.sesso, peso: num(valori.peso), altezza: num(valori.altezza), apertura: num(valori.apertura),
         anni_arrampicata: num(valori.anni_arrampicata), anni_allenamento: num(valori.anni_allenamento), sedute_settimana: num(valori.sedute_settimana),
         infortunio_attuale: valori.infortunio_attuale.trim(), infortuni_passati: valori.infortuni_passati.trim(), obiettivo: valori.obiettivo.trim(),
-        grado_dichiarato: valori.grado_dichiarato,
+        grado_dichiarato: valori.grado_dichiarato, grado_flash: valori.grado_flash,
       },
     });
     toast('Profilo atleta salvato', { tipo: 'ok' });
