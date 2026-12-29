@@ -620,6 +620,20 @@ export function componiSeduta({ tipo, versione = 'piena', der, livello, caso = M
   return { riscaldamento: unici.filter((id) => (ripetizioni || !principale.includes(id)) && !progetti.includes(id)), principale, progetti };
 }
 
+/**
+ * La riga da salvare per una seduta. `fine` = quando la chiudi tu (Date.now()); null = rimasta aperta fino al
+ * giorno dopo: si salva lo stesso, senza durata, ma solo se hai fatto qualcosa.
+ */
+export function sedutaDaSalvare(s, fine) {
+  const blocchi = Object.keys(s.esiti || {}).length;
+  if (fine === null && !blocchi && !s.ditaFatta && !(s.riscaldati || []).length) return null;
+  return {
+    id: s.id, data: s.data, tipo: s.tipo, versione: s.versione || '', forma: s.forma || '', termometro: s.termometro || '',
+    dita: s.ditaFatta ? (s.dita || '') : '', blocchi,
+    durata_min: fine === null ? '' : Math.min(600, Math.max(1, Math.round((fine - s.inizio) / 60000))), note: '',
+  };
+}
+
 /* ---------- Dita: trave, pinza, pan Güllich ---------- */
 
 export const percentualeTest = (t) => (t && t.peso_corpo ? Math.round(((Number(t.peso_corpo) + Number(t.zavorra || 0)) / Number(t.peso_corpo)) * 100) : null);

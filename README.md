@@ -223,6 +223,8 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   anche senza grado; nelle Ripetizioni i blocchi del riscaldamento si rifanno solo in fondo, se ne mancano), il
   **recupero** a tempo e, quando
   hai i requisiti, le **dita** (Beastmaker 1000/2000, allena-pinza, pan Güllich) con i tempi già pronti nel Timer.
+  In cima alla seduta c'è sempre **💾 Salva** (finché non la salvi non conta nel piano; se oggi ne hai già salvata
+  una lo chiede prima); se resta aperta, il giorno dopo si salva da sola.
   Le dita vanno a **blocchi di 16 settimane**, contati dalla prima seduta: 8 di **forza** (sospensioni massime prima
   delle Ripetizioni e della Sfida: serie 3-4-4 nel ciclo, carico dal test all'85% nel primo ciclo e al 90% nel
   secondo, al massimo 2 kg in più alla volta), 4 di **potenza** (pan Güllich prima delle Ripetizioni, mai prima della

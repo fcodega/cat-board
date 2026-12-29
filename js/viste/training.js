@@ -7,7 +7,7 @@ import * as dati from '../dati.js';
 import {
   GRADI, nuovoId, oggiISO, versioneAlmeno, VERSIONE_TRAINING, testoLivello, gradiDellaFascia, NOMI_FASCE,
   pianoOggi, componiSeduta, versioneConsigliata, protocolliDita, PROTOCOLLI, SEDUTE_INFO,
-  NOMI_SEDUTA, VERSIONI, percentualeTest, testoTentativi, lunediDi, formattaGiorno, ditaPerSeduta, NOMI_FASE,
+  NOMI_SEDUTA, VERSIONI, percentualeTest, testoTentativi, lunediDi, formattaGiorno, ditaPerSeduta, NOMI_FASE, sedutaDaSalvare,
 } from '../logica.js';
 import {
   $, esc, impostaHeader, apriModulo, conferma, toast, classeGrado, testoGrado, nomeBlocco, festeggia, opzioniGradi,
@@ -106,8 +106,9 @@ export function monta(main) {
     const per = (id) => der.perId.get(id);
     const testa = `<div class="seduta-testa">
       <p class="oggi-tipo"><span class="sigla-seduta">${s.tipo}</span> ${esc(info.titolo)}${s.versione ? ` <small>${esc(VERSIONI[s.versione].nome)}</small>` : ''}</p>
-      <button type="button" class="link-testo" data-azione="annulla-seduta">Annulla</button>
+      <button type="button" class="btn primario" data-azione="fine-seduta" aria-label="Salva la seduta">💾 Salva</button>
     </div>`;
+    const piede = '<p class="piede-seduta"><button type="button" class="link-testo" data-azione="annulla-seduta">Annulla la seduta</button></p>';
     let corpo = '';
     if (s.fase === 'riscaldamento') {
       const righe = s.composizione.riscaldamento.map((id) => per(id)).filter(Boolean);
@@ -148,9 +149,10 @@ export function monta(main) {
           <p class="testo-tenue">Tutti quelli aperti, anche senza grado: provali e segna com'è andata.</p>
           <ul class="lista-seduta progetti">${progetti.map((b) => rigaEsito(s, b)).join('')}</ul>` : ''}
         ${ditaDopo}
-        <div class="riga-azioni"><button type="button" class="btn primario" data-azione="fine-seduta">Fine seduta</button></div>`;
+        <div class="riga-azioni"><button type="button" class="btn primario" data-azione="fine-seduta">💾 Salva e chiudi la seduta</button></div>
+        <p class="testo-tenue piccolo">Finché non la salvi la seduta non conta nel piano della settimana. Se resta aperta, il giorno dopo si salva da sola.</p>`;
     }
-    return `<section class="sezione seduta" aria-label="Seduta in corso">${testa}${corpo}</section>`;
+    return `<section class="sezione seduta" aria-label="Seduta in corso">${testa}${corpo}${piede}</section>`;
   }
 
   /** Un blocco della parte principale: tentativi e ✓ / ✗, oppure com'è andata. */
@@ -252,7 +254,16 @@ export function monta(main) {
     }
     const der = dati.getDerivato();
     seduta = leggiSeduta(me.id);
-    if (seduta && seduta.data !== oggiISO()) { scriviSeduta(null); seduta = null; } // seduta di un altro giorno: si chiude
+    if (seduta && seduta.data !== oggiISO()) {
+      // Seduta di un altro giorno rimasta aperta: si salva da sola (se avevi fatto qualcosa), poi si chiude
+      const vecchia = sedutaDaSalvare(seduta, null);
+      if (vecchia && !(stato.sedute || []).some((x) => x.id === vecchia.id)) {
+        dati.esegui('logSession', { seduta: vecchia });
+        toast(`Ho salvato la seduta di ${formattaGiorno(vecchia.data)}, rimasta aperta`, { tipo: 'ok', durata: 4000 });
+      }
+      scriviSeduta(null);
+      seduta = null;
+    }
     const piano = pianoOggi({ profilo: stato.profilo, sedute: stato.sedute || [], oggi: oggiISO() });
     main.innerHTML = `<div class="training">
       ${seduta ? htmlSeduta(stato, der) : htmlPiano(stato, piano)}
@@ -321,14 +332,11 @@ export function monta(main) {
 
   async function fineSeduta() {
     const n = Object.keys(seduta.esiti).length;
-    if (!n && !seduta.ditaFatta && !(await conferma({ titolo: 'Chiudere la seduta senza blocchi segnati?', ok: 'Chiudi' }))) return;
-    dati.esegui('logSession', {
-      seduta: {
-        id: seduta.id, data: seduta.data, tipo: seduta.tipo, versione: seduta.versione || '',
-        forma: seduta.forma || '', termometro: seduta.termometro || '', dita: seduta.ditaFatta ? (seduta.dita || '') : '',
-        blocchi: n, durata_min: Math.min(600, Math.max(1, Math.round((Date.now() - seduta.inizio) / 60000))), note: '',
-      },
-    });
+    const giaOggi = (dati.getStato().sedute || []).some((x) => x.data === seduta.data && x.id !== seduta.id);
+    if (giaOggi) {
+      if (!(await conferma({ titolo: 'Oggi hai già salvato una seduta', testo: 'Salvarne un\'altra? Se è la stessa, tocca "Annulla la seduta" in fondo: i blocchi segnati restano.', ok: 'Salva un\'altra seduta' }))) return;
+    } else if (!n && !seduta.ditaFatta && !(await conferma({ titolo: 'Salvare la seduta senza blocchi segnati?', ok: 'Salva' }))) return;
+    dati.esegui('logSession', { seduta: sedutaDaSalvare(seduta, Date.now()) });
     scriviSeduta(null);
     seduta = null;
     toast('Seduta salvata 💪', { tipo: 'ok' });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   GRADI, deriva, statoVuoto, applicaOp, segnaRipetizioni, fasciaPerMe, gradiDellaFascia, testoLivello, DELTA_LIMITE,
   pianoOggi, lunediDi, giorniTra, componiSeduta, versioneConsigliata, termometroSolito, protocolliDita, percentualeTest,
-  filtraBlocchi, FILTRI_DEFAULT, cicloDi, PENDENZA,
+  filtraBlocchi, FILTRI_DEFAULT, cicloDi, PENDENZA, sedutaDaSalvare,
 } from '../js/logica.js';
 
 const ME = { id: 'u_me', nome: 'Io', admin: false };
@@ -310,5 +310,30 @@ describe('dita', () => {
 
   test('con un infortunio niente dita', () => {
     assert.match(protocolliDita({ livello: livelloDi(11), profilo: { infortunio_attuale: 'gomito' }, oggi }).motivo, /infortunio/);
+  });
+});
+
+describe('salvataggio della seduta', () => {
+  const base = {
+    id: 'q1', utente_id: 'u_me', data: '2026-12-29', inizio: Date.parse('2026-12-29T17:00:00Z'), tipo: 'B', versione: 'piena',
+    forma: 4, termometro: null, riscaldati: [], esiti: {}, dita: 'bm1000-max', ditaFatta: false,
+  };
+
+  test('a fine seduta: blocchi segnati, dita solo se fatte, durata da quando è iniziata', () => {
+    const fine = Date.parse('2026-12-29T18:30:00Z');
+    assert.deepEqual(sedutaDaSalvare({ ...base, esiti: { b1: { ok: true, tentativi: 3 }, b2: { ok: false, tentativi: 5 } } }, fine), {
+      id: 'q1', data: '2026-12-29', tipo: 'B', versione: 'piena', forma: 4, termometro: '', dita: '', blocchi: 2, durata_min: 90, note: '',
+    });
+    assert.equal(sedutaDaSalvare({ ...base, ditaFatta: true }, fine).dita, 'bm1000-max');
+    assert.equal(sedutaDaSalvare(base, fine).blocchi, 0, 'anche senza blocchi, se la chiudi tu');
+  });
+
+  test('rimasta aperta fino al giorno dopo: si salva senza durata se hai fatto qualcosa, altrimenti niente', () => {
+    assert.equal(sedutaDaSalvare(base, null), null);
+    const r = sedutaDaSalvare({ ...base, riscaldati: ['b1'] }, null);
+    assert.equal(r.data, '2026-12-29');
+    assert.equal(r.durata_min, '');
+    assert.equal(sedutaDaSalvare({ ...base, ditaFatta: true }, null).dita, 'bm1000-max');
+    assert.equal(sedutaDaSalvare({ ...base, esiti: { b1: { ok: true, tentativi: 1 } } }, null).blocchi, 1);
   });
 });

@@ -673,6 +673,11 @@ try {
     await clic('[data-azione=inizia][data-tipo=A]');
     await attendi(`!!document.querySelector('.seduta')`);
     assert.ok(await conta('.seduta .lista-seduta li') >= 1, 'riscaldamento');
+    // Il salvataggio si vede da subito, in cima, e resta in vista scorrendo
+    assert.match(await testo('.seduta-testa [data-azione=fine-seduta]'), /Salva/);
+    assert.equal(await p.valuta(`getComputedStyle(document.querySelector('.seduta-testa')).position`), 'sticky');
+    const altezzaTesta = await p.valuta(`document.querySelector('.seduta-testa').getBoundingClientRect().height`);
+    assert.ok(altezzaTesta < 80, `in cima occupa una riga sola, non copre la seduta (${altezzaTesta}px)`);
     await clic('.seduta [data-azione=riscaldato]');
     await clic('[data-azione=vai-termometro]');
     await attendi(`!!document.querySelector('.forma')`);
@@ -735,10 +740,36 @@ try {
     await attendi(`location.hash === '#/timer' && document.querySelectorAll('.campo-num').length === 4`);
     await vai('#/training');
     await attendi(`!!document.querySelector('.lista-seduta.progetti [data-tentativi="b_e2e_gen"]')`, { messaggio: 'anche la seduta già aperta ha i 🚧' });
+    // Oggi c'è già una seduta salvata: prima di salvarne un'altra lo chiede
+    await clic('.seduta-testa [data-azione=fine-seduta]');
+    await attendi(`document.querySelector('#dlg-conferma').open`);
+    assert.match(await testo('#dlg-conferma-titolo'), /già salvato una seduta/);
+    await clic('#dlg-conferma button[value=no]');
+    await attendi(`!document.querySelector('#dlg-conferma').open && !!document.querySelector('.seduta')`, { messaggio: 'non salvata, ancora aperta' });
     await clic('[data-azione=annulla-seduta]');
     await attendi(`document.querySelector('#dlg-conferma').open`);
     await clic('#dlg-conferma-ok');
     await attendi(`!document.querySelector('.seduta')`);
+    // Una seduta rimasta aperta fino al giorno dopo si salva da sola (con la sua data), non si perde
+    await p.valuta(`import(new URL('js/dati.js', location.href).href).then((d) => {
+      const ieri = new Date(Date.now() - 864e5);
+      const data = ieri.getFullYear() + '-' + String(ieri.getMonth() + 1).padStart(2, '0') + '-' + String(ieri.getDate()).padStart(2, '0');
+      localStorage.setItem('cb.seduta', JSON.stringify({
+        id: 'q_e2e_ieri', utente_id: d.getMe().id, data, inizio: Date.now() - 864e5, tipo: 'B', fase: 'principale',
+        composizione: { riscaldamento: [], principale: ['${primo}'], progetti: [] }, riscaldati: [], esiti: { '${primo}': { ok: false, tentativi: 4 } },
+        forma: 3, termometro: null, versione: 'piena', versioneScelta: 'piena', dita: '', ditaFatta: false,
+      }));
+      return true;
+    })`);
+    await vai('#/timer');
+    await attendi(`location.hash === '#/timer' && document.querySelectorAll('.campo-num').length === 4`);
+    await vai('#/training');
+    await attendi(`[...document.querySelectorAll('.toast')].some((t) => /rimasta aperta/.test(t.textContent))`, { messaggio: 'avvisa che l\'ha salvata' });
+    assert.equal(await conta('.seduta'), 0, 'e non è più aperta');
+    await codaVuota();
+    const salvataDaSola = righe(await dbMock(), 'sedute').find((x) => x[0] === 'q_e2e_ieri');
+    assert.ok(salvataDaSola, 'seduta di ieri salvata');
+    assert.deepEqual([salvataDaSola[3], String(salvataDaSola[8]), String(salvataDaSola[9])], ['B', '1', ''], 'tipo, blocchi segnati, niente durata');
     await p.valuta(`localStorage.removeItem('cb.training'); localStorage.removeItem('cb.training.blocchi'); true`);
   });
 
