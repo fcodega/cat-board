@@ -136,9 +136,11 @@ export function svgCampus(passi = [], { titolo = 'Pan Güllich' } = {}) {
   let k = 0;
   const segni = [];
   const dove = { L: null, R: null }; // dove sta ogni mano: chi è già sul listello non si ridisegna
+  let prima = {};
   for (const [mano, presa, opz = {}] of passi) {
     const mani = mano === 'B' ? ['L', 'R'] : [mano];
-    k++;
+    if (!(opz.insieme || (opz.partenza && prima.partenza))) k++;
+    prima = opz;
     for (const mm of mani) {
       if (dove[mm] === presa && !opz.tocco) continue;
       if (!opz.tocco) dove[mm] = presa;
@@ -153,12 +155,22 @@ export function svgCampus(passi = [], { titolo = 'Pan Güllich' } = {}) {
 /** Notazione testuale dei passi: "2 mani S1 → sx S3 → dx S5 → 2 mani S5". */
 export function testoPassi(passi) {
   const nomi = { B: '2 mani', L: 'sx', R: 'dx' };
-  return passi.map(([mano, presa, opz = {}]) => `${nomi[mano]} ${opz.max ? 'più in alto che puoi' : nomeListello(presa)}${opz.tocco ? ' (tocca e torna)' : ''}`).join(' → ');
+  const parti = [];
+  let prima = {};
+  for (const [mano, presa, opz = {}] of passi) {
+    const t = `${nomi[mano]} ${opz.max ? 'più in alto che puoi' : nomeListello(presa)}${opz.tocco ? ' (tocca e torna)' : ''}`;
+    // Partenza sfalsata e scambi: due mani nello stesso passo
+    if (parti.length && (opz.insieme || (opz.partenza && prima.partenza))) parti[parti.length - 1] += ` e ${t}`;
+    else parti.push(t);
+    prima = opz;
+  }
+  return parti.join(' → ');
 }
 
 /**
  * Problemi per il pan Güllich. `protocollo` = protocollo dita dell'app che li sblocca; `minimo` = grado limite
- * minimo (indice nella scala: 7 = 6B+, 10 = 7A, 11 = 7A+, 12 = 7B); `serve` = profondità minima dei listelli usati.
+ * minimo (indice nella scala: 7 = 6B+, 10 = 7A, 11 = 7A+, 12 = 7B, 14 = 7C); `serve` = profondità minima dei
+ * listelli usati. Partenza a due mani insieme (['B', ...]) o sfalsate (due passi con { partenza: true }).
  */
 export const PROBLEMI_CAMPUS = [
   {
@@ -180,6 +192,12 @@ export const PROBLEMI_CAMPUS = [
     note: 'Piedi sulla base.',
   },
   {
+    id: 'piedi-1-3-max', nome: '1-3-massimo coi piedi', protocollo: 'campus-piedi', minimo: 7, piedi: true,
+    passi: [['B', 'S1'], ['L', 'S3'], ['R', 'S5', { max: true }]],
+    scopo: 'Forza di contatto: coi piedi sulla base sali al 3, poi stacchi i piedi e lanci al listello più alto che tieni.', dose: '4–6 prove, alternando le mani', riposo: '2–3 min',
+    note: 'Annota il listello più alto tenuto: è il tuo test coi piedi.',
+  },
+  {
     id: 'gradini', nome: 'Gradini', protocollo: 'campus-3', minimo: 10,
     passi: [['B', 'S1'], ['L', 'S2'], ['R', 'S3'], ['L', 'S4'], ['R', 'S5'], ['B', 'S5']],
     scopo: 'Riscaldamento e coordinazione; fatto veloce, forza di contatto.', dose: '1–2 salite per mano di partenza (e a specchio)', riposo: '1–2 min',
@@ -189,26 +207,53 @@ export const PROBLEMI_CAMPUS = [
     id: 'saltagradini', nome: 'Saltagradini (1-3-5)', protocollo: 'campus-3', minimo: 10,
     passi: [['B', 'S1'], ['L', 'S3'], ['R', 'S5'], ['B', 'S5']],
     scopo: 'Riscaldamento per le mosse lunghe (40 cm).', dose: '1–2 salite per mano di partenza', riposo: '1–2 min',
-    progressione: 'Poi Due mosse al massimo.',
+    progressione: 'Poi le scale sfalsate e i lanci.',
+  },
+  {
+    id: 'sfalsata-4', nome: 'Scala sfalsata (1-2 → 4)', protocollo: 'campus-3', minimo: 10,
+    passi: [['L', 'S1', { partenza: true }], ['R', 'S2', { partenza: true }], ['L', 'S4'], ['R', 'S4']],
+    scopo: 'Si parte con le mani già sfalsate: il corpo parte più in alto e la mossa (60 cm) è tutta di contatto. Viene prima delle partenze accoppiate.', dose: '2–3 per mano di partenza', riposo: '2–3 min',
+    progressione: 'Poi la Scala sfalsata (1-3 → 5).',
+  },
+  {
+    id: 'sfalsata-5', nome: 'Scala sfalsata (1-3 → 5)', protocollo: 'campus-3', minimo: 11,
+    passi: [['L', 'S1', { partenza: true }], ['R', 'S3', { partenza: true }], ['L', 'S5'], ['R', 'S5']],
+    scopo: 'Come la (1-2 → 4), più lunga: dal listello 1 al 5 con l\'altra mano già sul 3.', dose: '2–3 per mano di partenza', riposo: '2–3 min',
   },
   {
     id: 'tocchi', nome: 'Tocchi', protocollo: 'campus-3', minimo: 10,
     passi: [['B', 'S1'], ['L', 'S4', { tocco: true }], ['R', 'S4', { tocco: true }]],
-    scopo: 'Preparare l\'arrivo, precisione. Da padroneggiare prima di ogni lavoro a due mani.', dose: '5–8 tocchi per serie', riposo: 'almeno 90 s',
+    scopo: 'Preparare l\'arrivo, precisione. Da padroneggiare prima di ogni lavoro a due mani.', dose: '5–8 tocchi per serie', riposo: '2–3 min',
     note: 'Si torna su S1 controllando, braccio piegato.',
   },
   {
     id: 'massimo', nome: 'Il massimo', protocollo: 'campus-3', minimo: 10,
     passi: [['B', 'S1'], ['L', 'S5', { max: true }]],
-    scopo: 'Partenza esplosiva. È anche il test: annota il listello più alto tenuto 2 s.', dose: '4 prove, alternando le mani', riposo: 'almeno 90 s',
+    scopo: 'Partenza esplosiva. È anche il test: annota il listello più alto tenuto 2 s.', dose: '4 prove, alternando le mani', riposo: '2–3 min',
     note: 'Non andare oltre e ricadere a braccio disteso.',
   },
   {
     id: 'due-mosse', nome: 'Due mosse al massimo', protocollo: 'campus-3', minimo: 10,
     passi: [['B', 'S1'], ['L', 'S3'], ['R', 'S5']],
-    scopo: 'Potenza.', dose: '6–12 serie, alternando la mano di partenza', riposo: '90 s – 2 min',
-    progressione: 'S1-S3-S5, poi S1-S2-S5 (seconda mossa da 60 cm), poi S1-S4 e accoppia.',
+    scopo: 'Potenza.', dose: '6–12 serie, alternando la mano di partenza', riposo: '2–3 min',
+    progressione: 'Poi i lanci 1-4-5 (forza) e 1-2-5 (esplosività).',
     note: 'Tirata continua. Dopo due serie che peggiorano, cambia esercizio.',
+  },
+  {
+    id: 'lancio-145', nome: 'Lancio lungo-corto (1-4-5)', protocollo: 'campus-3', minimo: 10,
+    passi: [['B', 'S1'], ['L', 'S4'], ['R', 'S5'], ['B', 'S5']],
+    scopo: 'Forza: la mossa lunga (60 cm) è la prima, partendo appeso a due mani.', dose: '4–6 serie, alternando la mano di partenza', riposo: '2–3 min',
+  },
+  {
+    id: 'lancio-125', nome: 'Lancio corto-lungo (1-2-5)', protocollo: 'campus-3', minimo: 10,
+    passi: [['B', 'S1'], ['L', 'S2'], ['R', 'S5'], ['B', 'S5']],
+    scopo: 'Esplosività: una mossa corta per prendere slancio, poi 60 cm in un colpo.', dose: '4–6 serie, alternando la mano di partenza', riposo: '2–3 min',
+  },
+  {
+    id: 'scambi', nome: 'Scambi di mano', protocollo: 'campus-3', minimo: 10,
+    passi: [['L', 'S1', { partenza: true }], ['R', 'S2', { partenza: true }], ['L', 'S2'], ['R', 'S1', { insieme: true }]],
+    scopo: 'Velocità di presa: le due mani si scambiano di listello nello stesso istante, quando il corpo è leggero.', dose: '3 serie da 4–6 scambi', riposo: '2–3 min',
+    note: 'Mano aperta. È l\'unica mossa verso il basso che propongo: 20 cm, senza cadere, nel momento in cui sei senza peso.',
   },
   {
     id: 'botte', nome: 'Botte', protocollo: 'campus-3', minimo: 10,
@@ -219,8 +264,27 @@ export const PROBLEMI_CAMPUS = [
   {
     id: 'doppio', nome: 'Doppio in su', protocollo: 'campus-3', minimo: 12,
     passi: [['B', 'S1'], ['B', 'S2']],
-    scopo: 'Potenza e coordinazione.', dose: 'Lanci singoli, pochi, a inizio seduta; poi S1 → S3', riposo: 'circa 90 s',
-    note: 'Solo verso l\'alto. Prima i Tocchi devono venire puliti.',
+    scopo: 'Potenza e coordinazione.', dose: '3–5 lanci singoli, a inizio seduta', riposo: '3–5 min',
+    progressione: 'S1 → S3 dal 7C.',
+    note: 'Solo verso l\'alto, solo da S1 a S2. Prima i Tocchi devono venire puliti.',
+  },
+  {
+    id: 'doppio-lungo', nome: 'Doppio lungo', protocollo: 'campus-3', minimo: 14,
+    passi: [['B', 'S1'], ['B', 'S3']],
+    scopo: 'Potenza: 40 cm a due mani.', dose: '3–5 lanci singoli, a inizio seduta', riposo: '3–5 min',
+    note: 'Solo verso l\'alto. Per Hörst i doppi sono da 7C, con almeno 5 anni di arrampicata.',
+  },
+  {
+    id: 'piedi-gradini-fini', nome: 'Gradini fini coi piedi', protocollo: 'campus-2', minimo: 11, piedi: true,
+    passi: [['B', 'M1'], ['L', 'M2'], ['R', 'M3'], ['L', 'M4'], ['R', 'M5'], ['B', 'M5']],
+    scopo: 'Il primo passo sul 2 cm: lo stesso movimento con meno peso.', dose: '3–4 serie', riposo: '2–3 min',
+    note: 'Piedi sulla base.',
+  },
+  {
+    id: 'piedi-tocchi-fini', nome: 'Tocchi fini coi piedi', protocollo: 'campus-2', minimo: 11, piedi: true,
+    passi: [['B', 'M1'], ['L', 'M3', { tocco: true }], ['R', 'M3', { tocco: true }]],
+    scopo: 'Precisione sul 2 cm.', dose: '5–8 tocchi per mano × 2 serie', riposo: '2–3 min',
+    note: 'Piedi sulla base.',
   },
   {
     id: 'gradini-fini', nome: 'Gradini fini', protocollo: 'campus-2', minimo: 11,
@@ -251,15 +315,15 @@ export const PROBLEMI_CAMPUS = [
   {
     id: 'massimo-fine', nome: 'Il massimo fine', protocollo: 'campus-2', minimo: 11,
     passi: [['B', 'M1'], ['L', 'M4', { max: true }]],
-    scopo: 'Partenza esplosiva sul 2 cm. Test: il listello centrale più alto tenuto 2 s.', dose: '4 prove, alternando le mani', riposo: 'almeno 2–3 min',
+    scopo: 'Partenza esplosiva sul 2 cm. Test: il listello centrale più alto tenuto 2 s.', dose: '4 prove, alternando le mani', riposo: '2–3 min',
   },
 ];
 
 /** Esercizi che l'app non propone: si mostrano bloccati, col perché. */
 export const CAMPUS_BLOCCATI = [
   {
-    nome: 'Su e giù, lanci in discesa', minimo: 15,
-    perche: 'Le prese al volo verso il basso caricano di colpo pulegge e spalle: per Hörst solo dall\'8A circa con 5 anni di campus, Anderson le sconsiglia. Non le propongo.',
+    nome: 'Su e giù, lanci in discesa', minimo: 14,
+    perche: 'Le prese al volo verso il basso caricano di colpo pulegge e spalle. Hörst rimanda già i doppi verso l\'alto al 7C circa, con almeno 5 anni di arrampicata alle spalle, e gli Anderson sconsigliano le discese. Non le propongo.',
   },
   {
     nome: 'I listelli di destra, da 1 cm',
@@ -277,17 +341,51 @@ export function problemiCampus(protocollo, limite) {
   return PROBLEMI_CAMPUS.filter((p) => p.protocollo === protocollo && profonditaMin(p) >= (p.serve || 2) && (limite === null || limite === undefined || limite >= p.minimo));
 }
 
-/** Seduta di pan Güllich: riscaldamento sui gradini, poi lavoro per il livello. */
-export function sedutaCampus(protocollo, limite) {
-  const ok = problemiCampus(protocollo, limite).map((p) => p.id);
-  const ordine = {
-    'campus-piedi': ['piedi-gradini', 'piedi-tocchi', 'piedi-doppio'],
-    'campus-3': ['gradini', 'saltagradini', 'tocchi', 'massimo', 'due-mosse', 'botte', 'doppio'],
-    'campus-2': ['gradini', 'saltagradini', 'mezze-misure', 'gradini-fini', 'cambio', 'saltagradini-fini', 'massimo-fine', 'serpente'],
-  }[protocollo] || [];
+// Riscaldamento fisso e gruppi di esercizi principali che si alternano di settimana in settimana
+const SEDUTE_CAMPUS = {
+  'campus-piedi': { riscaldamento: ['piedi-gradini'], gruppi: [['piedi-tocchi', 'piedi-doppio', 'piedi-1-3-max']] },
+  'campus-3': {
+    riscaldamento: ['gradini', 'saltagradini'],
+    gruppi: [
+      ['sfalsata-4', 'tocchi', 'due-mosse', 'doppio'],
+      ['massimo', 'lancio-145', 'lancio-125', 'scambi'],
+      ['sfalsata-5', 'tocchi', 'botte', 'doppio-lungo', 'doppio'],
+    ],
+  },
+  'campus-2': {
+    riscaldamento: ['gradini', 'saltagradini'], // sul 3 cm
+    piedi: ['piedi-gradini-fini', 'piedi-tocchi-fini'], // le prime 3 sedute sul 2 cm
+    gruppi: [
+      ['gradini-fini', 'cambio', 'massimo-fine'],
+      ['saltagradini-fini', 'serpente', 'mezze-misure'],
+    ],
+  },
+};
+
+/**
+ * Seduta di pan Güllich: 2 esercizi di riscaldamento e 3–4 principali. `indice` = sedute di pan Güllich già
+ * fatte (fa ruotare i gruppi di settimana in settimana); `sedute2` = sedute già fatte sul 2 cm (le prime 3
+ * sono coi piedi).
+ */
+export function sedutaCampus(protocollo, limite, { indice = 0, sedute2 = Infinity } = {}) {
+  const schema = SEDUTE_CAMPUS[protocollo];
+  if (!schema) return [];
+  const ok = new Set(problemiCampus(protocollo, limite).map((p) => p.id));
   // Nel 2 cm il riscaldamento resta sul 3 cm (Gradini e Saltagradini)
-  const riscaldamento = protocollo === 'campus-2' ? problemiCampus('campus-3', limite).filter((p) => ['gradini', 'saltagradini'].includes(p.id)).map((p) => p.id) : [];
-  return [...new Set(ordine.filter((id) => ok.includes(id) || riscaldamento.includes(id)))];
+  const okRisc = protocollo === 'campus-2' ? new Set(problemiCampus('campus-3', limite).map((p) => p.id)) : ok;
+  const riscaldamento = schema.riscaldamento.filter((id) => okRisc.has(id));
+  let principali;
+  if (schema.piedi && sedute2 < 3) principali = schema.piedi.filter((id) => ok.has(id));
+  else {
+    const gruppo = schema.gruppi[((indice % schema.gruppi.length) + schema.gruppi.length) % schema.gruppi.length];
+    principali = gruppo.filter((id) => ok.has(id));
+    for (const id of schema.gruppi.flat()) {
+      if (principali.length >= 3) break;
+      if (ok.has(id) && !principali.includes(id)) principali.push(id);
+    }
+    principali = principali.slice(0, 4);
+  }
+  return [...new Set([...riscaldamento, ...principali])];
 }
 
 export const problemaCampus = (id) => PROBLEMI_CAMPUS.find((p) => p.id === id) || null;
@@ -298,8 +396,8 @@ const TEMPI_RIPETUTE = '6 × (7 s appeso, 3 s fermo)';
 export const SCHEDE_BM = {
   'test-sosp20': {
     modello: 1000,
-    esercizi: [{ prese: ['C1'], titolo: 'Test: 7 secondi a due braccia', presa: 'Tacca media da 20 mm (4), mezza arcuata', tempi: '7 s per prova, 4–8 prove', riposo: '2 min', testo: 'Parti dal peso del corpo e aggiungi zavorra (o togli peso) a ogni prova. Annota il carico più alto tenuto 7 s pieni.' }],
-    fonte: 'Test standard sul 20 mm (Lattice); qui sul Beastmaker 1000: si confronta solo con te stesso.',
+    esercizi: [{ prese: ['C1'], titolo: 'Test: 7 secondi a due braccia', presa: 'Tacca media da 20 mm (4), mezza arcuata', tempi: '7 s per prova, 4–8 prove', riposo: '2 min', testo: 'Parti dal peso del corpo e aggiungi zavorra (o togli peso) a ogni prova, al massimo 5 kg alla volta. Annota il carico più alto tenuto 7 s pieni.' }],
+    fonte: 'Test standard sul 20 mm (Lattice, Crimpd); qui sul Beastmaker 1000: si confronta solo con te stesso.',
   },
   'bm1000-rip': {
     modello: 1000,
@@ -308,29 +406,50 @@ export const SCHEDE_BM = {
       { prese: ['B3', 'C3'], titolo: '3 dita, mano aperta', presa: 'Buco a 3 dita profondo (8) o basso (9)', tempi: TEMPI_RIPETUTE, riposo: '3 min' },
       { prese: ['sv35'], titolo: 'Svaso a 4 dita', presa: 'Svaso a 35° (5). Più facile: pollice sotto lo svaso, o indice nella scanalatura tra gli svasi', tempi: TEMPI_RIPETUTE, riposo: '3 min' },
     ],
-    giri: 'Fino a 3 giri, 10 minuti tra un giro e l\'altro.',
+    giri: 'Da 1 a 3 giri, 10 minuti tra un giro e l\'altro.',
     facile: 'Un piede sul muro, 6 s / 4 s o 5 s / 5 s, prese più grandi.',
     difficile: 'Prese più piccole, 2 minuti di recupero invece di 3, 2 kg in più alla volta.',
-    fonte: 'Piano Beastmaker 1000 di Ned Feehally (Rock+Run), fino a circa 6C.',
+    fonte: 'Piano Beastmaker 1000 di Ned Feehally (Rock+Run), fino a circa 6C; provato in uno studio (Hermans 2022: +17% di forza in 10 settimane).',
   },
   'bm1000-max': {
     modello: 1000,
-    esercizi: [{ prese: ['C1'], titolo: 'Sospensioni massime, mezza arcuata', presa: 'Tacca media da 20 mm (4)', tempi: '10 s con un margine di 3 (dovresti poterne tenere 13); 3–5 serie', riposo: '3 min', testo: 'Se le dita si muovono la serie è finita: niente riprese. Al massimo 2 kg in più alla volta.' }],
-    fonte: 'MaxHangs di Eva López; carico di partenza dal tuo test di forza.',
+    esercizi: [
+      { prese: ['C1'], titolo: 'Sospensioni massime, mezza arcuata', presa: 'Tacca media da 20 mm (4)', tempi: '10 s con un margine di 3 (dovresti poterne tenere 13)', riposo: '3 min', testo: 'Prima 3–4 prove di avvicinamento. Se le dita si muovono la serie è finita: niente riprese.' },
+      { prese: ['C1'], titolo: 'Seconda presa: 3 dita davanti, mano aperta', presa: 'Stessa tacca da 20 mm (4): indice, medio e anulare, mano aperta trascinata', tempi: '10 s con un margine di 3', riposo: '3 min', testo: 'Facoltativa, dal secondo ciclo di forza. Con due prese si fanno 2–3 serie per presa invece di 3–4.' },
+    ],
+    fonte: 'MaxHangs di Eva López (serie 3-4-4 nel ciclo, poi scarico); carico dal tuo test: 85% nel primo ciclo, 90% nel secondo, 2 serie per mantenere nelle altre fasi.',
   },
   'bm2000-rip': {
     modello: 2000,
     esercizi: [
-      { prese: ['C3', 'B4', 'C4'], titolo: 'Due dita davanti (indice e medio)', presa: 'Buchi a 2 dita: 6, 7 o 8', tempi: TEMPI_RIPETUTE, riposo: '2–3 min' },
+      { prese: ['C3', 'B4', 'C4'], titolo: 'Due dita davanti (indice e medio), mano aperta', presa: 'Buchi a 2 dita: 6, 7 o 8. Mai arcuata, e solo se non fa male', tempi: TEMPI_RIPETUTE, riposo: '2–3 min' },
       { prese: ['C1'], titolo: '4 dita, mano aperta', presa: 'Tacca piccola da 15 mm (3)', tempi: TEMPI_RIPETUTE, riposo: '2–3 min' },
-      { prese: ['C3', 'B4', 'C4'], titolo: 'Due dita in mezzo (medio e anulare)', presa: 'Buchi a 2 dita: 6, 7 o 8', tempi: TEMPI_RIPETUTE, riposo: '2–3 min' },
+      { prese: ['C3', 'B4', 'C4'], titolo: 'Due dita in mezzo (medio e anulare), mano aperta', presa: 'Buchi a 2 dita: 6, 7 o 8. Mai arcuata, e solo se non fa male', tempi: TEMPI_RIPETUTE, riposo: '2–3 min' },
       { prese: ['sv45', 'sv35'], titolo: 'Svasi a 4 dita, senza pollice', presa: 'Svaso a 45° (1) o a 35° (4)', tempi: TEMPI_RIPETUTE, riposo: '2–3 min' },
       { prese: ['C1', 'B1'], titolo: '3 dita, mano aperta', presa: 'Tacca piccola (3) o grande (2)', tempi: TEMPI_RIPETUTE, riposo: '2–3 min' },
     ],
-    braccia: 'A ogni sospensione cambia l\'angolo delle braccia: 140°, 90°, bloccate, poi di nuovo 140°, 90°, bloccate.',
-    giri: 'Fino a 3 giri, circa 10 minuti tra un giro e l\'altro.',
+    braccia: 'Braccia distese. Se ti viene facile puoi cambiare l\'angolo a ogni sospensione (140°, 90°, bloccate) come nel piano originale, ma carica di più gomiti e spalle.',
+    giri: '1–2 giri in fondo alle Ripetizioni (3 se stai bene), circa 10 minuti tra un giro e l\'altro.',
     facile: '6 s / 4 s, prese più grandi, un piede sul muro.',
-    difficile: 'Più lontano sulla presa, una mano su una presa peggiore (alternando), 2 kg in più alla volta.',
-    fonte: 'Piano Beastmaker 2000 di Ned Feehally (Rock+Run), da circa 6C+ a 7C.',
+    difficile: 'Tempi e giri restano fissi: quando chiudi tutti i giri senza cedere, la volta dopo passa a prese più piccole o a meno dita.',
+    fonte: 'Piano Beastmaker 2000 di Ned Feehally (Rock+Run), da circa 6C+ a 7C; livelli come nella vecchia app Beastmaker (Hermans 2022).',
+  },
+  abrahangs: {
+    modello: 1000,
+    esercizi: [
+      { prese: ['C1'], titolo: '4 dita, mano aperta', presa: 'Tacca da 20 mm (4), piedi a terra', tempi: '6 × (10 s, 20 s di pausa)' },
+      { prese: ['C1'], titolo: '3 dita davanti, mano aperta', presa: 'Stessa tacca', tempi: '6 × (10 s, 20 s di pausa)' },
+      { prese: ['C1'], titolo: 'Indice e medio, mano aperta', presa: 'Stessa tacca', tempi: '2 × (10 s, 20 s di pausa)' },
+      { prese: ['C1'], titolo: 'Medio e anulare, mano aperta', presa: 'Stessa tacca', tempi: '2 × (10 s, 20 s di pausa)' },
+      { prese: ['C1'], titolo: 'Indice e medio, mezza arcuata', presa: 'Stessa tacca', tempi: '2 × (10 s, 20 s di pausa)' },
+      { prese: ['C1'], titolo: 'Medio e anulare, mezza arcuata', presa: 'Stessa tacca', tempi: '2 × (10 s, 20 s di pausa)' },
+    ],
+    giri: 'Un giro, circa 10 minuti. Al massimo 2 volte al giorno, a 6 ore di distanza.',
+    fonte: 'Gilmore et al. 2024, sui dati dell\'app Crimpd: da soli +2,5% (non significativo), insieme alle sospensioni massime +5,8%.',
+  },
+  'trazioni-braccio': {
+    modello: 2000,
+    esercizi: [{ prese: ['C1'], titolo: 'Tirata a un braccio, piedi a terra', presa: 'Tacca piccola da 15 mm (3), mezza arcuata, braccio dritto', tempi: '5 × 5 s per mano, alternando; 3 serie', riposo: '90 s', testo: 'Sforzo crescente, fino quasi al massimo. La tacca è troppo piccola per staccarti da terra: non ti appendi mai a un braccio solo.' }],
+    fonte: 'Tirate di reclutamento di Hooper\'s Beta: un braccio alla volta, più controllabile delle sospensioni a un braccio, che restano roba da élite.',
   },
 };

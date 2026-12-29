@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   GRADI, deriva, statoVuoto, applicaOp, segnaRipetizioni, fasciaPerMe, gradiDellaFascia, testoLivello, DELTA_LIMITE,
   pianoOggi, lunediDi, giorniTra, componiSeduta, versioneConsigliata, termometroSolito, protocolliDita, percentualeTest,
-  filtraBlocchi, FILTRI_DEFAULT,
+  filtraBlocchi, FILTRI_DEFAULT, cicloDi, PENDENZA,
 } from '../js/logica.js';
 
 const ME = { id: 'u_me', nome: 'Io', admin: false };
@@ -12,10 +12,14 @@ const livelloDi = (limite, sd = 0.5) => ({ theta: limite - DELTA_LIMITE, sd, lim
 const seq = (s) => { let x = s; return () => { x = (x * 16807) % 2147483647; return x / 2147483647; }; };
 
 describe('fasce e livello', () => {
-  test('per un limite di 7A+: volume fino al 6B+, duro 6C–7A, limite 7A+–7B', () => {
+  test('pendenza 1,1: ogni grado in più divide per 3 le quote di chiudere al primo tentativo', () => {
+    assert.ok(Math.abs(Math.exp(PENDENZA) - 3) < 1e-9, `pendenza ${PENDENZA}`);
+  });
+
+  test('per un limite di 7A+: volume fino al 6C, duro 6C+–7A, limite 7A+–7B', () => {
     const l = livelloDi(11);
-    assert.deepEqual(gradiDellaFascia(l, 'volume').slice(-2), ['6B', '6B+']);
-    assert.deepEqual(gradiDellaFascia(l, 'duro'), ['6C', '6C+', '7A']);
+    assert.deepEqual(gradiDellaFascia(l, 'volume').slice(-2), ['6B+', '6C']);
+    assert.deepEqual(gradiDellaFascia(l, 'duro'), ['6C+', '7A']);
     assert.deepEqual(gradiDellaFascia(l, 'limite'), ['7A+', '7B']);
     assert.equal(fasciaPerMe(14, l), 'oltre');
     assert.equal(fasciaPerMe(null, l), null);
@@ -151,26 +155,125 @@ describe('composizione della seduta', () => {
   });
 });
 
-describe('dita', () => {
+// Storia di sedute che comincia n settimane prima del lunedì di oggi (domenica 27/12/2026, lunedì 21/12)
+const lunediFa = (n) => new Date(Date.UTC(2026, 11, 21) - n * 7 * 864e5).toISOString().slice(0, 10);
+const storia = (n) => [{ data: lunediFa(n), tipo: 'B', dita: '' }];
+
+describe('cicli di 16 settimane: forza, potenza, resistenza', () => {
   const oggi = '2026-12-27';
-  test('sotto il 6B niente trave; dal 6B ripetute e test; il pan Güllich dal 7A con 2 anni', () => {
-    assert.deepEqual(protocolliDita({ livello: livelloDi(5), oggi }).proposti, []);
-    const da6b = protocolliDita({ livello: livelloDi(6), oggi });
-    assert.deepEqual(da6b.proposti, ['test-sosp20', 'bm1000-rip']);
-    const forte = protocolliDita({ livello: livelloDi(10.2), profilo: { anni_arrampicata: 3 }, test: [{ tipo: 'sosp20', data: '2026-12-10', peso_corpo: 70, zavorra: 14 }], oggi });
-    assert.deepEqual(forte.proposti, ['campus-3', 'bm1000-max', 'bm2000-rip', 'bm1000-rip', 'pinza']);
-    assert.equal(forte.percentuale, 120);
-    assert.equal(forte.zavorraMax, 1.5, '85% di 84 kg = 71,4 → +1,5 kg sul peso del corpo');
-    const novellino = protocolliDita({ livello: livelloDi(10.2), profilo: { anni_arrampicata: 1 }, oggi });
-    assert.ok(!novellino.proposti.includes('campus-3'));
+  test('8 settimane di forza, 4 di potenza, 4 di resistenza, poi di nuovo forza col test', () => {
+    assert.equal(cicloDi(storia(0), oggi).fase, 'forza');
+    assert.equal(cicloDi(storia(7), oggi).fase, 'forza');
+    assert.equal(cicloDi(storia(5), oggi).cicloInFase, 1, 'secondo ciclo di forza');
+    assert.equal(cicloDi(storia(8), oggi).fase, 'potenza');
+    assert.equal(cicloDi(storia(12), oggi).fase, 'resistenza');
+    const nuovo = cicloDi(storia(16), oggi);
+    assert.equal(nuovo.fase, 'forza');
+    assert.equal(nuovo.inizioMacro, '2026-12-21');
+    assert.equal(cicloDi([], oggi).settimanaCiclo, 1);
+    assert.equal(cicloDi(storia(11), oggi).scarico, true, 'l\'ultima settimana di ogni ciclo è di scarico');
   });
 
-  test('al massimo 2 sedute di dita in 7 giorni, 48 ore tra due; pan Güllich una volta a settimana', () => {
+  test('il piano dice la fase; con 2 sedute le dita prima dei Progetti sono facoltative, solo nella forza', () => {
+    const due = pianoOggi({ profilo: { sedute_settimana: 2 }, sedute: [], oggi: '2026-12-21' });
+    assert.equal(due.tipo, 'B');
+    assert.equal(due.fase, 'forza');
+    assert.equal(due.dita, true);
+    assert.equal(due.ditaFacoltative, true);
+    const tre = pianoOggi({ profilo: { sedute_settimana: 3 }, sedute: [], oggi: '2026-12-21' });
+    assert.equal(tre.dita, false, 'con 3 sedute le dita ci sono già alle Ripetizioni e alla Sfida');
+    const potenza = pianoOggi({ profilo: { sedute_settimana: 2 }, sedute: [{ data: '2026-10-19', tipo: 'A' }], oggi: '2026-12-21' });
+    assert.equal(potenza.fase, 'potenza');
+    assert.equal(potenza.dita, false);
+  });
+});
+
+describe('dita', () => {
+  const oggi = '2026-12-27';
+  const testForte = [{ tipo: 'sosp20', data: '2026-12-10', peso_corpo: 70, zavorra: 14 }];
+  const atleta = { anni_arrampicata: 3 };
+  test('sotto il 6B niente trave; dal 6B ripetute e test; il pan Güllich dal 7A con 2 anni', () => {
+    assert.deepEqual(protocolliDita({ livello: livelloDi(5), oggi }).proposti, []);
+    const da6b = protocolliDita({ livello: livelloDi(6), oggi, tipo: 'A' });
+    assert.deepEqual(da6b.proposti, ['test-sosp20', 'bm1000-rip']);
+    const forte = protocolliDita({ livello: livelloDi(10.2), profilo: atleta, test: testForte, oggi, tipo: 'A', soloRequisiti: true });
+    assert.equal(forte.requisiti['campus-3'].ok, true);
+    assert.equal(forte.percentuale, 120);
+    assert.equal(forte.zavorraMax, 1.5, '85% di 84 kg = 71,4 → +1,5 kg sul peso del corpo');
+    const novellino = protocolliDita({ livello: livelloDi(10.2), profilo: { anni_arrampicata: 1 }, oggi, soloRequisiti: true });
+    assert.equal(novellino.requisiti['campus-3'].ok, false);
+    const ragazzo = protocolliDita({ livello: livelloDi(11), profilo: { anni_arrampicata: 3, anno_nascita: 2010 }, oggi, soloRequisiti: true });
+    assert.equal(ragazzo.requisiti['campus-3'].ok, false, 'pan Güllich solo da adulti');
+  });
+
+  test('forza: sospensioni massime prima di Ripetizioni e Sfida, mai il pan Güllich anche se è sbloccato', () => {
+    for (const tipo of ['A', 'C']) {
+      const p = protocolliDita({ livello: livelloDi(11), profilo: atleta, test: testForte, sedute: storia(1), oggi, tipo });
+      assert.equal(p.proposti[0], 'bm1000-max', tipo);
+      assert.equal(p.momento, 'prima');
+      assert.ok(!p.proposti.some((id) => id.startsWith('campus')), tipo);
+    }
+  });
+
+  test('sospensioni massime: serie 3-4-4 nel ciclo, carico 85% nel primo ciclo e 90% nel secondo', () => {
+    const dose = (n) => protocolliDita({ livello: livelloDi(11), profilo: atleta, test: testForte, sedute: storia(n), oggi, tipo: 'C' }).dose;
+    assert.equal(dose(0).serie, 3);
+    assert.equal(dose(1).serie, 4);
+    assert.equal(dose(2).serie, 4);
+    assert.equal(dose(1).percentuale, 85);
+    assert.equal(dose(1).zavorra, 1.5);
+    assert.equal(dose(5).percentuale, 90);
+    assert.equal(dose(5).zavorra, 5.5, '90% di 84 kg = 75,6 → +5,5 kg');
+  });
+
+  test('potenza: pan Güllich prima delle Ripetizioni, mai prima della Sfida; lì sospensioni ridotte a 2 serie', () => {
+    const a = protocolliDita({ livello: livelloDi(11), profilo: atleta, test: testForte, sedute: storia(8), oggi, tipo: 'A' });
+    assert.equal(a.proposti[0], 'campus-3');
+    const c = protocolliDita({ livello: livelloDi(11), profilo: atleta, test: testForte, sedute: storia(8), oggi, tipo: 'C' });
+    assert.equal(c.proposti[0], 'bm1000-max');
+    assert.ok(!c.proposti.some((id) => id.startsWith('campus')));
+    assert.equal(c.dose.serie, 2);
+    assert.equal(protocolliDita({ livello: livelloDi(9), profilo: atleta, test: testForte, sedute: storia(8), oggi, tipo: 'A' }).proposti[0], 'campus-piedi', 'al 6C+ il pan Güllich coi piedi');
+    const senzaCampus = protocolliDita({ livello: livelloDi(9), profilo: { anni_arrampicata: 0 }, test: testForte, sedute: storia(8), oggi, tipo: 'A' });
+    assert.equal(senzaCampus.proposti[0], 'bm1000-max', 'senza pan Güllich si continua con la forza');
+  });
+
+  test('resistenza: ripetute del Beastmaker 2000 in fondo alle Ripetizioni; prima della Sfida sospensioni ridotte', () => {
+    const a = protocolliDita({ livello: livelloDi(11), profilo: atleta, test: testForte, sedute: storia(12), oggi, tipo: 'A' });
+    assert.equal(a.momento, 'dopo');
+    assert.equal(a.proposti[0], 'bm2000-rip');
+    assert.ok(!a.proposti.includes('bm1000-max'), 'mai forza e ripetute che pompano nello stesso giorno');
+    const facile = protocolliDita({ livello: livelloDi(8), test: [{ tipo: 'sosp20', data: '2026-12-10', peso_corpo: 70, zavorra: 0 }], sedute: storia(12), oggi, tipo: 'A' });
+    assert.deepEqual(facile.proposti, ['bm1000-rip']);
+    const c = protocolliDita({ livello: livelloDi(11), profilo: atleta, test: testForte, sedute: storia(12), oggi, tipo: 'C' });
+    assert.equal(c.momento, 'prima');
+    assert.equal(c.dose.serie, 2);
+  });
+
+  test('prima dei Progetti (2 sedute): solo sospensioni massime, 2–3 serie', () => {
+    const b = protocolliDita({ livello: livelloDi(11), profilo: atleta, test: testForte, sedute: storia(0), oggi, tipo: 'B' });
+    assert.deepEqual(b.proposti, ['bm1000-max']);
+    assert.equal(b.dose.serie, 2);
+    assert.equal(protocolliDita({ livello: livelloDi(11), profilo: atleta, test: testForte, sedute: storia(1), oggi, tipo: 'B' }).dose.serie, 3);
+    assert.deepEqual(protocolliDita({ livello: livelloDi(11), test: [{ tipo: 'sosp20', data: '2026-12-10', peso_corpo: 70, zavorra: -5 }], sedute: storia(1), oggi, tipo: 'B' }).proposti, [], 'senza sospensioni massime niente dita prima dei Progetti');
+  });
+
+  test('il test si rifà all\'inizio di ogni ciclo di 16 settimane', () => {
+    const vecchio = [{ tipo: 'sosp20', data: '2026-11-01', peso_corpo: 70, zavorra: 14 }];
+    assert.equal(protocolliDita({ livello: livelloDi(11), test: vecchio, sedute: storia(16), oggi, tipo: 'A' }).proposti[0], 'test-sosp20');
+    assert.equal(protocolliDita({ livello: livelloDi(11), test: vecchio, sedute: storia(10), oggi, tipo: 'C' }).proposti[0], 'bm1000-max', 'a metà ciclo no');
+    const fatto = [{ tipo: 'sosp20', data: '2026-12-21', peso_corpo: 70, zavorra: 14 }];
+    assert.equal(protocolliDita({ livello: livelloDi(11), test: fatto, sedute: storia(16), oggi, tipo: 'A' }).proposti[0], 'bm1000-max');
+  });
+
+  test('al massimo 2 sedute di dita in 7 giorni, 48 ore tra due; dopo il pan Güllich 72 ore', () => {
     const l = livelloDi(11);
     assert.match(protocolliDita({ livello: l, sedute: [{ data: '2026-12-22', dita: 'bm1000-rip' }, { data: '2026-12-25', dita: 'pinza' }], oggi }).motivo, /2 sedute/);
     assert.match(protocolliDita({ livello: l, sedute: [{ data: '2026-12-26', dita: 'bm1000-rip' }], oggi }).motivo, /48 ore/);
-    const dopoCampus = protocolliDita({ livello: l, profilo: { anni_arrampicata: 5 }, sedute: [{ data: '2026-12-23', dita: 'campus-3' }], oggi });
-    assert.ok(!dopoCampus.proposti.some((id) => id.startsWith('campus')));
+    assert.match(protocolliDita({ livello: l, sedute: [{ data: '2026-12-25', dita: 'campus-3' }], oggi }).motivo, /72 ore/);
+    const dopoCampus = protocolliDita({ livello: l, profilo: { anni_arrampicata: 5 }, sedute: [...storia(8), { data: '2026-12-23', dita: 'campus-3' }], oggi, tipo: 'A' });
+    assert.equal(dopoCampus.motivo, '');
+    assert.ok(!dopoCampus.proposti.some((id) => id.startsWith('campus')), 'pan Güllich una volta a settimana');
   });
 
   test('con un infortunio niente dita', () => {

@@ -19,7 +19,7 @@
  * Tutti i permessi sono verificati qui, non solo nell'interfaccia.
  */
 
-const VERSIONE = '1.5.1';
+const VERSIONE = '1.6.0';
 
 const SESSIONE_GIORNI = 180;              // durata del login sul telefono
 const MAX_TENTATIVI = 5;                  // PIN sbagliati per nome prima del blocco temporaneo
@@ -360,7 +360,11 @@ function profiloDi_(utenteId) {
  * ======================================================================== */
 
 const MODELLO = {
-  s: 0.7,           // ogni grado Font in più dimezza circa le probabilità di un tentativo
+  // Ogni grado Font in più divide per 3 le quote di chiudere al primo tentativo. Fino alla 1.5.1 era 0,7 (quote
+  // dimezzate): curva troppo piatta, tra il flash e il limite venivano quasi 3 gradi. Tarata il 29/12/2026 su chi
+  // fa flash quasi sempre fino al 6C, parecchi 6C+, e chiude i duri sul 6C+/7A. Da ricontrollare quando ci saranno
+  // abbastanza "provato, non chiuso": oggi i dati sono quasi solo successi e non bastano a stimarla da soli.
+  s: Math.log(3),
   kFa: 10,          // "chiuso ma non al flash" o "5 o più" = chiuso entro il 10° tentativo
   emivita: 180,     // giorni: una salita di 6 mesi fa conta la metà
   offsetRip: 1,     // nelle ripetizioni conosci già i movimenti: valgono come un grado più facili

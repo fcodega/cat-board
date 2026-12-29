@@ -3,6 +3,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { creaAmbienteGas, caricaCodice, chiamaDoPost } from '../dev/gas-shim.js';
+import { PENDENZA } from '../js/logica.js';
 
 const CODICE = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
 const PRESE = Array.from({ length: 12 }, (_, i) => ({ id: `pr${String(i).padStart(3, '0')}`, x: 10 + i * 5, y: 90 - i * 6 }));
@@ -188,12 +189,16 @@ describe('livello: salite vecchie e grado flash (1.5.1)', () => {
     assert.ok(l.limite >= 10.5, `limite ${l.limite}: chi ha chiuso tutti i 7A+ non sta sotto il 7A/7A+`);
   });
 
-  test('il grado flash del profilo tiene il livello: flash quasi sempre fino al 6C → limite intorno al 7B', () => {
+  test('il grado flash del profilo tiene il livello: flash quasi sempre fino al 6C → limite intorno al 7A/7A+ (1.6.0)', () => {
     const solo = gas.calcolaLivelli_({ blocchi, eventi: [], dichiarati: {}, flash: { a: '6C' } }, '2026-12-28').utenti.a;
-    assert.ok(Math.abs(solo.limite - 12) < 0.5, `limite ${solo.limite}`);
+    assert.ok(Math.abs(solo.limite - 10.5) < 0.5, `limite ${solo.limite}`);
     assert.equal(solo.salite, 0, 'le prove "virtuali" del profilo non contano come salite');
     const conSalite = gas.calcolaLivelli_({ blocchi, eventi: blocchi.map((b) => vecchia('a', b.id)), dichiarati: { a: '7C' }, flash: { a: '6C' } }, '2026-12-28').utenti.a;
-    assert.ok(conSalite.limite > 11 && conSalite.limite < 13.5, `limite ${conSalite.limite}`);
+    assert.ok(conSalite.limite > 10 && conSalite.limite < 12, `limite ${conSalite.limite}`);
+  });
+
+  test('app e server usano la stessa pendenza', () => {
+    assert.equal(gas.MODELLO.s, PENDENZA);
   });
 
   test('il profilo salva il grado flash', () => {

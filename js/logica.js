@@ -371,7 +371,8 @@ export function deriva(s, me) {
 /* ---------- Livello (stesso modello del server: vedi calcolaLivelli_ in Code.gs) ---------- */
 
 export const VERSIONE_TRAINING = '1.5.0';
-export const PENDENZA = 0.7;
+// Ogni grado in più divide per 3 le quote di chiudere al primo tentativo (fino a dicembre 2026 era 0,7)
+export const PENDENZA = Math.log(3);
 const P_TENTATIVO_LIMITE = 1 - 0.5 ** (1 / 5);
 /** Limite = θ + Δ: il grado che chiudi una volta su due in 5 buoni tentativi. */
 export const DELTA_LIMITE = Math.log((1 - P_TENTATIVO_LIMITE) / P_TENTATIVO_LIMITE) / PENDENZA;
@@ -432,6 +433,51 @@ export function formattaGiorno(iso) {
 }
 export const etaDa = (profilo, oggi) => (profilo && profilo.anno_nascita ? Number(oggi.slice(0, 4)) - Number(profilo.anno_nascita) : null);
 
+/* ---------- Cicli: 16 settimane di forza, potenza e resistenza ---------- */
+
+// Ogni ciclo dura 4 settimane (3 di carico e 1 di scarico). Quattro cicli fanno un blocco di 16 settimane:
+// 8 di forza (sospensioni massime), 4 di potenza (pan Güllich, sospensioni ridotte), 4 di resistenza (ripetute
+// in fondo alle Ripetizioni), poi il test e si ricomincia. Così ogni metodo ha un inizio e una fine.
+export const FASI = ['forza', 'forza', 'potenza', 'resistenza'];
+export const NOMI_FASE = {
+  forza: { nome: 'Forza', testo: 'sospensioni massime prima del pannello' },
+  potenza: { nome: 'Potenza', testo: 'pan Güllich prima delle Ripetizioni, sospensioni ridotte' },
+  resistenza: { nome: 'Resistenza', testo: 'ripetute in fondo alle Ripetizioni, sospensioni ridotte' },
+};
+
+/** Dove sei nel blocco di 16 settimane, contando dal lunedì della prima seduta. */
+export function cicloDi(sedute = [], oggi) {
+  const date = sedute.map((s) => String(s.data || '')).filter(Boolean).sort();
+  const lunOggi = lunediDi(oggi);
+  const primo = date.length ? lunediDi(date[0]) : lunOggi;
+  const settimana = Math.max(0, Math.floor(giorniTra(primo, lunOggi) / 7));
+  const ciclo = Math.floor(settimana / 4);
+  const macro = Math.floor(ciclo / FASI.length);
+  const fase = FASI[ciclo % FASI.length];
+  return {
+    settimana,
+    settimanaCiclo: (settimana % 4) + 1,
+    scarico: settimana % 4 === 3,
+    ciclo,
+    macro,
+    fase,
+    cicloInFase: (ciclo % FASI.length) - FASI.indexOf(fase),
+    inizioMacro: new Date(daISO(primo) + macro * FASI.length * 4 * 7 * msGiorno).toISOString().slice(0, 10),
+  };
+}
+
+/**
+ * Dita in una seduta di questo tipo: sempre prima di Ripetizioni e Sfida; con 2 sedute a settimana (o meno)
+ * anche prima dei Progetti, ma facoltative e solo nella fase di forza, perché se no entrerebbero una volta sola.
+ */
+export function ditaPerSeduta({ tipo, profilo = null, fase = 'forza' }) {
+  if (profilo && profilo.infortunio_attuale) return { dita: false, facoltative: false };
+  const n = Number(profilo && profilo.sedute_settimana) || 2;
+  if (tipo === 'A' || tipo === 'C') return { dita: true, facoltative: false };
+  if (tipo === 'B' && n <= 2 && fase === 'forza') return { dita: true, facoltative: true };
+  return { dita: false, facoltative: false };
+}
+
 /**
  * Che seduta fare oggi. 2 a settimana: Progetti + Ripetizioni (a settimane alterne Sfida al posto delle
  * Ripetizioni); 3 o più: Progetti, Ripetizioni, Sfida. Cicli di 4 settimane con l'ultima di scarico;
@@ -441,10 +487,7 @@ export function pianoOggi({ profilo = null, sedute = [], oggi }) {
   const n = Math.min(7, Math.max(1, Number(profilo && profilo.sedute_settimana) || 2));
   const ordinate = [...sedute].sort((a, b) => String(a.data).localeCompare(String(b.data)));
   const lunOggi = lunediDi(oggi);
-  const primo = ordinate.length ? lunediDi(ordinate[0].data) : lunOggi;
-  const settimana = Math.max(0, Math.floor(giorniTra(primo, lunOggi) / 7));
-  const settimanaCiclo = (settimana % 4) + 1;
-  const scarico = settimanaCiclo === 4;
+  const { settimana, settimanaCiclo, scarico, ciclo, fase } = cicloDi(ordinate, oggi);
   const fatte = ordinate.filter((s) => s.data >= lunOggi && s.data <= oggi);
   const oggiFatta = fatte.some((s) => s.data === oggi);
   let sequenza;
@@ -461,7 +504,7 @@ export function pianoOggi({ profilo = null, sedute = [], oggi }) {
   const dure = ordinate.filter((s) => (s.tipo === 'B' || s.tipo === 'C' || s.dita) && s.data <= oggi);
   const ultimaDura = dure.length ? dure[dure.length - 1].data : null;
   const giorniDallaDura = ultimaDura ? giorniTra(ultimaDura, oggi) : Infinity;
-  const base = { settimanaCiclo, scarico, sequenza, fatte: fatte.map((s) => s.tipo), oggiFatta, recupero };
+  const base = { settimanaCiclo, scarico, ciclo, fase, sequenza, fatte: fatte.map((s) => s.tipo), oggiFatta, recupero, ditaFacoltative: false };
 
   if (profilo && profilo.infortunio_attuale) {
     return { ...base, tipo: 'A', dita: false, motivo: 'Hai un infortunio in corso: solo ripetizioni facili, niente trave né pan Güllich. Se fa male, senti un fisioterapista.' };
@@ -472,14 +515,15 @@ export function pianoOggi({ profilo = null, sedute = [], oggi }) {
   if (!resto.length) {
     return { ...base, tipo: 'A', dita: false, motivo: 'Hai già fatto le sedute della settimana: se vuoi, ripetizioni leggere.' };
   }
-  let tipo = resto[0];
+  const tipo = resto[0];
   if ((tipo === 'B' || tipo === 'C') && giorniDallaDura < recupero) {
     const dopo = recupero - giorniDallaDura;
     const motivo = `Seduta dura ${giorniDallaDura === 0 ? 'oggi' : giorniDallaDura === 1 ? 'ieri' : `${giorniDallaDura} giorni fa`}: `
       + `servono ${recupero * 24} ore. ${NOMI_SEDUTA[tipo]} tra ${dopo} ${dopo === 1 ? 'giorno' : 'giorni'}; oggi, se vuoi, ripetizioni leggere.`;
     return { ...base, tipo: 'A', dita: false, motivo, rimandata: tipo };
   }
-  return { ...base, tipo, dita: tipo === 'A' || tipo === 'C', motivo: '' };
+  const d = ditaPerSeduta({ tipo, profilo, fase });
+  return { ...base, tipo, dita: d.dita, ditaFacoltative: d.facoltative, motivo: '' };
 }
 
 /* ---------- La seduta: riscaldamento, termometro, parte principale ---------- */
@@ -576,22 +620,38 @@ export const percentualeTest = (t) => (t && t.peso_corpo ? Math.round(((Number(t
 export const PROTOCOLLI = {
   'test-sosp20': {
     attrezzo: 'Beastmaker 1000', nome: 'Test di forza', tipoTest: 'sosp20',
-    istruzioni: ['Tacca da 20 mm, mezza arcuata, due braccia: 7 secondi appeso.', 'Parti dal peso del corpo e aggiungi zavorra (o togli peso) a ogni prova: 4–8 prove, 2 minuti di recupero.', 'Annota il carico più alto che tieni per 7 secondi pieni.'],
+    istruzioni: [
+      'Da riposato: lo propongo nella prima seduta dopo la settimana di scarico, all\'inizio di ogni blocco di 16 settimane.',
+      'Tacca da 20 mm, mezza arcuata, due braccia: 7 secondi appeso.',
+      'Parti dal peso del corpo e aggiungi zavorra (o togli peso) a ogni prova, al massimo 5 kg alla volta: 4–8 prove, 2 minuti di recupero.',
+      'Annota il carico più alto che tieni per 7 secondi pieni: da lì vengono i carichi delle sospensioni massime.',
+    ],
     timer: { lavoro: 7, riposo: 120, round: 6, preparazione: 10 },
   },
   'bm1000-rip': {
     attrezzo: 'Beastmaker 1000', nome: 'Ripetute 7:3',
-    istruzioni: ['Tacca grande, buchi da 3 profondi, svaso: 6 × (7 secondi appeso, 3 fermo) per presa.', '3 minuti tra una presa e l\'altra, fino a 3 giri.', 'Se è troppo, tieni un piede sul muro.'],
+    istruzioni: ['La scheda d\'ingresso, fino al 6C circa: tacca grande, buchi da 3 profondi, svaso; 6 × (7 secondi appeso, 3 fermo) per presa.', '3 minuti tra una presa e l\'altra, da 1 a 3 giri.', 'Se è troppo, tieni un piede sul muro.'],
     timer: { lavoro: 7, riposo: 3, round: 6, preparazione: 10 },
   },
   'bm1000-max': {
     attrezzo: 'Beastmaker 1000', nome: 'Sospensioni massime',
-    istruzioni: ['Tacca da 20 mm, mezza arcuata: 10 secondi, con un margine di 3 (dovresti poterne tenere 13).', '3–5 serie, 3 minuti di recupero. Mai più di 2 kg in più alla volta.', 'Se le dita si muovono la serie è finita: niente riprese.'],
-    timer: { lavoro: 10, riposo: 180, round: 5, preparazione: 10 },
+    istruzioni: [
+      'Prima 3–4 prove di avvicinamento da 5 secondi, a carico crescente fino a quello di lavoro.',
+      'Tacca da 20 mm, mezza arcuata: 10 secondi con un margine di 3 (dovresti poterne tenere 13); 3 minuti tra le serie.',
+      'Sali di carico solo quando tutte le serie arrivano a 10 secondi puliti: al massimo 2 kg alla volta.',
+      'Giornata storta: se per tenere 10 secondi devi togliere più di un quarto della zavorra della volta prima, smetti e riprova tra 1–2 giorni.',
+      'Se le dita si muovono la serie è finita: niente riprese.',
+    ],
+    timer: { lavoro: 10, riposo: 180, round: 4, preparazione: 10 },
   },
   'bm2000-rip': {
     attrezzo: 'Beastmaker 2000', nome: 'Ripetute 7:3',
-    istruzioni: ['Tacca piccola, bidito davanti, svasi senza pollice: 6 × (7 secondi appeso, 3 fermo) per presa.', '2–3 minuti tra una presa e l\'altra, fino a 3 giri.'],
+    istruzioni: [
+      'In fondo alla seduta di Ripetizioni, dopo i blocchi: 6 × (7 secondi appeso, 3 fermo) per presa.',
+      'Braccia distese; i bidita solo a mano aperta e senza dolore.',
+      '2–3 minuti tra una presa e l\'altra; 1–2 giri, 3 se stai bene.',
+      'Tempi e giri restano fissi: quando chiudi tutto senza cedere, la volta dopo passa a prese più piccole o a meno dita.',
+    ],
     timer: { lavoro: 7, riposo: 3, round: 6, preparazione: 10 },
   },
   pinza: {
@@ -599,44 +659,105 @@ export const PROTOCOLLI = {
     istruzioni: ['Una volta ogni tanto il test: il carico più alto che sollevi per 7 secondi, per braccio.', 'Allenamento: 5 × 10 secondi al 90% di quel carico per braccio, alternando le braccia; 3 minuti tra le serie.', 'Braccio dritto, si spinge con le gambe.'],
     timer: { lavoro: 10, riposo: 30, round: 10, preparazione: 10 },
   },
+  abrahangs: {
+    attrezzo: 'Beastmaker 1000', nome: 'Abrahangs', facoltativo: true,
+    istruzioni: [
+      'Facoltativi, a casa: le prove sono deboli (un solo studio, sui dati di un\'app, con l\'inventore tra gli autori). Non sostituiscono le sospensioni massime.',
+      'Tacca da 20 mm, piedi a terra: tira solo quanto basta a sentire una piccola tensione negli avambracci, circa il 40% del massimo.',
+      '10 secondi di tirata e 20 di pausa, nell\'ordine della scheda: circa 10 minuti in tutto.',
+      'Almeno 6 ore lontano dal pannello e dal pan Güllich. Non contano nelle 2 sedute di dita a settimana.',
+    ],
+    timer: { lavoro: 10, riposo: 20, round: 20, preparazione: 10 },
+  },
+  'trazioni-braccio': {
+    attrezzo: 'Beastmaker 2000', nome: 'Tirate a un braccio',
+    istruzioni: [
+      'Piedi a terra sotto la tavola, braccio dritto: mezza arcuata sulla tacca da 15 mm, che è troppo piccola per staccarti da terra.',
+      '5 tirate di 5 secondi per mano, alternando le mani, con sforzo crescente fino quasi al massimo: lavori un braccio alla volta senza appenderti a un braccio solo.',
+      '3 serie, 90 secondi di recupero.',
+    ],
+    timer: { lavoro: 5, riposo: 5, round: 10, preparazione: 10 },
+  },
   'campus-piedi': {
     attrezzo: 'Pan Güllich', nome: 'Coi piedi, listelli da 3 cm',
-    istruzioni: ['Prima almeno 20 minuti di arrampicata.', 'Piedi sulla base, listelli di sinistra (3 cm), mano aperta o semiarcuata, mai arcuata.', '20–30 minuti al massimo, 2–3 minuti tra le serie, 4 tra un esercizio e l\'altro.', 'Dopo, 2 giorni senza dita.'],
+    istruzioni: ['Prima almeno 20 minuti di arrampicata.', 'Piedi sulla base, listelli di sinistra (3 cm), mano aperta o semiarcuata, mai arcuata.', '20–30 minuti al massimo, 2–3 minuti tra le serie, 4 tra un esercizio e l\'altro.', 'Dopo, 72 ore senza dita.'],
     timer: { lavoro: 10, riposo: 150, round: 6, preparazione: 10 },
   },
   'campus-3': {
     attrezzo: 'Pan Güllich', nome: 'Listelli da 3 cm',
-    istruzioni: ['Prima almeno 20 minuti di arrampicata.', 'Listelli di sinistra (3 cm), mano aperta o semiarcuata, mai arcuata; niente discese.', 'Al massimo 40 minuti e circa 15 serie per mano di partenza. Smetti dopo due serie che peggiorano.', 'Dopo, 2 giorni senza dita.'],
-    timer: { lavoro: 10, riposo: 120, round: 10, preparazione: 10 },
+    istruzioni: [
+      'Prima di cominciare: almeno 10 trazioni appeso ai listelli da 3 cm, e nessun infortunio a dita, gomiti o spalle negli ultimi 6 mesi.',
+      'Solo nelle settimane di potenza, prima delle Ripetizioni: mai prima della Sfida o dei Progetti. Prima almeno 20 minuti di arrampicata.',
+      'Listelli di sinistra (3 cm), mano aperta o semiarcuata, mai arcuata; niente discese.',
+      '2 esercizi di riscaldamento e 3–4 principali, che cambiano di settimana in settimana. 2–3 minuti tra le serie, 3–5 per i doppi.',
+      'Al massimo 40 minuti e circa 15 serie per mano di partenza. Smetti dopo due serie che peggiorano.',
+      'Dopo, 72 ore senza dita.',
+    ],
+    timer: { lavoro: 10, riposo: 150, round: 8, preparazione: 10 },
   },
   'campus-2': {
     attrezzo: 'Pan Güllich', nome: 'Listelli centrali da 2 cm',
-    istruzioni: ['Solo dopo almeno 4 sedute sul 3 cm.', 'Riscaldamento sul 3 cm, poi i listelli corti al centro (2 cm): mai mano arcuata, niente discese.', '4 serie per esercizio, 2–3 minuti di recupero, al massimo 40 minuti.', 'Dopo, 2 giorni senza dita. I listelli di destra (1 cm) non si usano per lanciare.'],
+    istruzioni: [
+      'Solo dopo almeno 4 sedute sul 3 cm. Le prime 3 sedute sul 2 cm sono coi piedi.',
+      'Riscaldamento sul 3 cm, poi i listelli corti al centro (2 cm): mai mano arcuata, niente discese.',
+      '4 serie per esercizio, 2–3 minuti di recupero, al massimo 40 minuti.',
+      'Dopo, 72 ore senza dita. I listelli di destra (1 cm) non si usano per lanciare.',
+    ],
     timer: { lavoro: 10, riposo: 150, round: 8, preparazione: 10 },
   },
 };
 
+const CAMPUS_IDS = ['campus-2', 'campus-3', 'campus-piedi'];
+const eCampus = (id) => String(id || '').startsWith('campus');
+const arrotonda05 = (x) => Math.round(x * 2) / 2;
+
 /**
- * Protocolli per le dita proponibili oggi, con i requisiti (grado limite, test, anni) e i limiti di
- * frequenza: al massimo 2 sedute di dita a settimana, 48 ore tra due, pan Güllich una volta a settimana.
+ * Serie e carico delle sospensioni massime: nella fase di forza 3-4-4 serie (López, con lo scarico alla quarta
+ * settimana), all'85% del test nel primo ciclo e al 90% nel secondo; nelle altre fasi 2 serie per mantenere;
+ * prima dei Progetti 2–3 serie corte.
  */
-export function protocolliDita({ profilo = null, livello = null, test = [], sedute = [], oggi, soloRequisiti = false }) {
-  if (profilo && profilo.infortunio_attuale && !soloRequisiti) return { proposti: [], bloccati: [], motivo: 'Con un infortunio in corso niente dita.' };
+function doseSospensioni({ fase, settimanaCiclo, cicloInFase, tipo, sosp }) {
+  const percentuale = fase === 'forza' && cicloInFase === 0 ? 85 : 90;
+  let serie;
+  if (tipo === 'B') serie = settimanaCiclo === 1 ? 2 : 3;
+  else if (fase !== 'forza') serie = 2;
+  else serie = [3, 4, 4][settimanaCiclo - 1] || 3;
+  const zavorra = sosp && sosp.peso_corpo
+    ? arrotonda05((percentuale / 100) * (Number(sosp.peso_corpo) + Number(sosp.zavorra || 0)) - Number(sosp.peso_corpo)) : null;
+  return { serie, percentuale, zavorra, mantenimento: fase !== 'forza' || tipo === 'B' };
+}
+
+/**
+ * Protocolli per le dita proponibili oggi in una seduta di questo tipo, con i requisiti (grado limite, test,
+ * anni, età) e i limiti di frequenza: al massimo 2 sedute di dita a settimana, 48 ore tra due (72 dopo il pan
+ * Güllich), pan Güllich una volta a settimana. La fase del blocco decide cosa: forza → sospensioni massime;
+ * potenza → pan Güllich prima delle Ripetizioni; resistenza → ripetute in fondo alle Ripetizioni (momento
+ * "dopo"). Prima della Sfida e dei Progetti mai il pan Güllich.
+ */
+export function protocolliDita({ profilo = null, livello = null, test = [], sedute = [], oggi, tipo = 'A', soloRequisiti = false }) {
+  if (profilo && profilo.infortunio_attuale && !soloRequisiti) return { proposti: [], bloccati: [], motivo: 'Con un infortunio in corso niente dita.', momento: 'prima', dose: null };
   const L = livello ? Math.round(livello.limite) : null;
   const anni = Number(profilo && profilo.anni_arrampicata) || 0;
+  const eta = etaDa(profilo, oggi);
+  const adulto = eta === null || eta >= 18;
+  const ciclo = cicloDi(sedute, oggi);
   const conDita = sedute.filter((s) => s.dita && s.data <= oggi);
   const ultimi7 = conDita.filter((s) => giorniTra(s.data, oggi) < 7);
   const ultima = conDita.length ? conDita.map((s) => s.data).sort().pop() : null;
-  const campusSett = ultimi7.filter((s) => String(s.dita).startsWith('campus')).length;
-  const ultimoCampus = conDita.filter((s) => String(s.dita).startsWith('campus')).map((s) => s.data).sort().pop();
+  const campusDate = conDita.filter((s) => eCampus(s.dita)).map((s) => s.data).sort();
+  const ultimoCampus = campusDate.length ? campusDate[campusDate.length - 1] : null;
+  const campusSett = ultimi7.filter((s) => eCampus(s.dita)).length;
   const sedute3 = conDita.filter((s) => s.dita === 'campus-3').length;
+  const sedute2 = conDita.filter((s) => s.dita === 'campus-2').length;
   const sosp = test.filter((t) => t.tipo === 'sosp20').sort((a, b) => String(b.data).localeCompare(String(a.data)))[0];
   const perc = percentualeTest(sosp);
-  const testScaduto = !sosp || giorniTra(sosp.data, oggi) > 56;
+  // Il test si rifà all'inizio di ogni blocco di 16 settimane (se quello che c'è ha più di 4 settimane)
+  const testScaduto = !sosp || (String(sosp.data) < ciclo.inizioMacro && giorniTra(sosp.data, oggi) > 28);
   let motivo = '';
   if (ultimi7.length >= 2) motivo = 'Hai già fatto 2 sedute di dita negli ultimi 7 giorni.';
+  else if (ultimoCampus && giorniTra(ultimoCampus, oggi) < 3) motivo = 'Dopo il pan Güllich servono 72 ore prima di altre dita.';
   else if (ultima && giorniTra(ultima, oggi) < 2) motivo = 'Servono 48 ore tra due sedute di dita.';
-  if (motivo && !soloRequisiti) return { proposti: [], bloccati: [], motivo };
+  if (motivo && !soloRequisiti) return { proposti: [], bloccati: [], motivo, momento: 'prima', dose: null, fase: ciclo.fase };
 
   const campusLibero = campusSett === 0 && (!ultimoCampus || giorniTra(ultimoCampus, oggi) >= 3);
   const req = {
@@ -645,24 +766,33 @@ export function protocolliDita({ profilo = null, livello = null, test = [], sedu
     'bm1000-max': [perc !== null && perc >= 100, 'dopo un test in cui tieni 7 s a peso corporeo sul 20 mm'],
     'bm2000-rip': [L !== null && L >= 9, 'dal 6C+'],
     pinza: [L !== null && L >= 7, 'dal 6B+'],
-    'campus-piedi': [L !== null && L >= 7 && anni >= 1 && campusLibero, 'dal 6B+, con almeno un anno di arrampicata, una volta a settimana'],
-    'campus-3': [L !== null && L >= 10 && anni >= 2 && campusLibero, 'dal 7A, con almeno 2 anni di arrampicata, una volta a settimana'],
-    'campus-2': [L !== null && L >= 11 && anni >= 2 && sedute3 >= 4 && campusLibero, 'dal 7A+, dopo 4 sedute sul 3 cm'],
+    abrahangs: [L !== null && L >= 6, 'dal 6B'],
+    'trazioni-braccio': [L !== null && L >= 9, 'dal 6C+'],
+    'campus-piedi': [L !== null && L >= 7 && anni >= 1 && adulto && campusLibero, 'dal 6B+, con almeno un anno di arrampicata e 18 anni, una volta a settimana'],
+    'campus-3': [L !== null && L >= 10 && anni >= 2 && adulto && campusLibero, 'dal 7A, con almeno 2 anni di arrampicata e 18 anni, una volta a settimana'],
+    'campus-2': [L !== null && L >= 11 && anni >= 2 && adulto && sedute3 >= 4 && campusLibero, 'dal 7A+, dopo 4 sedute sul 3 cm'],
   };
-  const ordine = [...(testScaduto ? ['test-sosp20'] : []), 'campus-2', 'campus-3', 'bm1000-max', 'bm2000-rip', 'bm1000-rip', 'campus-piedi', 'pinza'];
-  const proposti = [];
-  const bloccati = [];
-  for (const id of Object.keys(PROTOCOLLI)) {
-    const [ok, requisito] = req[id];
-    if (!ok) bloccati.push({ id, requisito });
-  }
-  for (const id of ordine) if (req[id][0]) proposti.push(id);
-  // Il 2 cm sostituisce il 3 cm, il 3 cm sostituisce quello coi piedi; il test si propone solo quando serve
-  const finali = proposti.filter((id) => !(id === 'campus-3' && proposti.includes('campus-2')) && !(id === 'campus-piedi' && (proposti.includes('campus-3') || proposti.includes('campus-2'))));
-  const zavorra = sosp && perc !== null ? Math.round((0.85 * (Number(sosp.peso_corpo) + Number(sosp.zavorra || 0)) - Number(sosp.peso_corpo)) * 2) / 2 : null;
+  const ok = (id) => req[id][0];
+  const forza = ok('bm1000-max') ? 'bm1000-max' : 'bm1000-rip';
+  const campus = CAMPUS_IDS.find(ok) || null;
+  let momento = 'prima';
+  let lista;
+  if (tipo === 'B') lista = ['bm1000-max'];
+  else if (tipo === 'A' && ciclo.fase === 'potenza' && campus) lista = [campus, forza, 'pinza'];
+  else if (tipo === 'A' && ciclo.fase === 'resistenza') { momento = 'dopo'; lista = ['bm2000-rip', 'bm1000-rip']; }
+  else lista = [forza, 'pinza'];
+  if (testScaduto && momento === 'prima') lista.unshift('test-sosp20');
+  const proposti = [...new Set(lista)].filter(ok);
+
+  const bloccati = Object.keys(PROTOCOLLI).filter((id) => !ok(id)).map((id) => ({ id, requisito: req[id][1] }));
+  const dose = proposti.includes('bm1000-max') ? doseSospensioni({ ...ciclo, tipo, sosp }) : null;
+  const zavorra = sosp && perc !== null ? arrotonda05(0.85 * (Number(sosp.peso_corpo) + Number(sosp.zavorra || 0)) - Number(sosp.peso_corpo)) : null;
   // soloRequisiti: per l'elenco delle schede (cosa è sbloccato per il tuo livello, a prescindere da oggi)
-  const requisiti = Object.fromEntries(Object.entries(req).map(([id, [ok, testo]]) => [id, { ok, testo }]));
-  return { proposti: finali, bloccati, motivo, testScaduto, percentuale: perc, zavorraMax: zavorra, requisiti };
+  const requisiti = Object.fromEntries(Object.entries(req).map(([id, [si, testo]]) => [id, { ok: si, testo }]));
+  return {
+    proposti, bloccati, motivo, momento, fase: ciclo.fase, testScaduto, percentuale: perc, zavorraMax: zavorra, dose, requisiti,
+    campusFatte: campusDate.length, sedute2,
+  };
 }
 
 export const FILTRI_DEFAULT = Object.freeze({

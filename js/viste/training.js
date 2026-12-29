@@ -7,7 +7,7 @@ import * as dati from '../dati.js';
 import {
   GRADI, nuovoId, oggiISO, versioneAlmeno, VERSIONE_TRAINING, testoLivello, gradiDellaFascia, NOMI_FASCE,
   pianoOggi, componiSeduta, versioneConsigliata, termometroSolito, protocolliDita, PROTOCOLLI, SEDUTE_INFO,
-  NOMI_SEDUTA, VERSIONI, percentualeTest, testoTentativi, lunediDi, formattaGiorno,
+  NOMI_SEDUTA, VERSIONI, percentualeTest, testoTentativi, lunediDi, formattaGiorno, ditaPerSeduta, NOMI_FASE,
 } from '../logica.js';
 import {
   $, esc, impostaHeader, apriModulo, conferma, toast, classeGrado, testoGrado, nomeBlocco, festeggia, opzioniGradi,
@@ -91,6 +91,7 @@ export function monta(main) {
         ${piano.motivo ? `<p class="testo-tenue">${esc(piano.motivo)}</p>` : ''}
         ${piano.oggiFatta ? '<p class="avviso">Hai già fatto una seduta oggi: il riposo fa parte dell\'allenamento.</p>' : ''}
         <p class="testo-tenue piccolo">Settimana ${piano.settimanaCiclo} di 4${piano.scarico ? ' (scarico)' : ''} · ${fatte}</p>
+        ${NOMI_FASE[piano.fase] ? `<p class="testo-tenue piccolo">Dita: fase di ${esc(NOMI_FASE[piano.fase].nome.toLowerCase())}, ${esc(NOMI_FASE[piano.fase].testo)}.</p>` : ''}
         <div class="riga-azioni">
           <button type="button" class="btn primario" data-azione="inizia" data-tipo="${piano.tipo}">Inizia la seduta</button>
         </div>
@@ -135,8 +136,11 @@ export function monta(main) {
     } else {
       const righe = s.composizione.principale.map((id) => per(id)).filter(Boolean);
       const conRecupero = s.tipo === 'B' || s.tipo === 'C';
-      // Le dita vanno subito dopo il riscaldamento, prima del pannello: mai alla fine, con le dita stanche
-      const dita = htmlDita(stato);
+      // Forza e potenza vanno subito dopo il riscaldamento, prima del pannello: mai con le dita stanche. Le
+      // ripetute che pompano (fase di resistenza) invece vanno in fondo, dopo i blocchi.
+      const p = s.conDita ? protocolliDita({ profilo: stato.profilo, livello: stato.livello, test: stato.test || [], sedute: stato.sedute || [], oggi: oggiISO(), tipo: s.tipo }) : null;
+      const dita = p && p.momento === 'prima' ? htmlDita(stato, p) : '';
+      const ditaDopo = p && p.momento === 'dopo' ? htmlDita(stato, p) : '';
       corpo = `${dita}
         <h3>${dita ? '2 · ' : ''}${esc(info.titolo)}</h3>
         <p class="testo-tenue">${esc(info.regola)}</p>
@@ -152,27 +156,42 @@ export function monta(main) {
                 <button type="button" class="btn" data-azione="esito" data-ok="0" data-id="${esc(b.id)}">✗ No</button></div>`}
           </li>`;
         }).join('') || '<li class="testo-tenue">Nessun blocco adatto oggi: servono più blocchi graduati in questa fascia.</li>'}</ul>
+        ${ditaDopo}
         <div class="riga-azioni"><button type="button" class="btn primario" data-azione="fine-seduta">Fine seduta</button></div>`;
     }
     return `<section class="sezione seduta" aria-label="Seduta in corso">${testa}${corpo}</section>`;
   }
 
-  function htmlDita(stato) {
-    if (!seduta.conDita) return '';
-    const p = protocolliDita({ profilo: stato.profilo, livello: stato.livello, test: stato.test || [], sedute: stato.sedute || [], oggi: oggiISO() });
-    if (p.motivo) return `<div class="dita-card"><h3>Dita</h3><p class="testo-tenue">${esc(p.motivo)}</p></div>`;
-    if (!p.proposti.length) return `<div class="dita-card"><h3>Dita</h3><p class="testo-tenue">Trave e pan Güllich dal 6B in su: per ora meglio arrampicare.</p></div>`;
-    const scelto = seduta.dita || p.proposti[0];
+  function htmlDita(stato, p) {
+    const dopo = p.momento === 'dopo';
+    const facoltative = !!seduta.ditaFacoltative;
+    if (p.motivo) return facoltative ? '' : `<div class="dita-card"><h3>Dita</h3><p class="testo-tenue">${esc(p.motivo)}</p></div>`;
+    if (!p.proposti.length) {
+      return facoltative || dopo ? '' : '<div class="dita-card"><h3>Dita</h3><p class="testo-tenue">Trave e pan Güllich dal 6B in su: per ora meglio arrampicare.</p></div>';
+    }
+    const scelto = p.proposti.includes(seduta.dita) ? seduta.dita : p.proposti[0];
     const pr = PROTOCOLLI[scelto];
+    const limite = stato.livello ? Math.round(stato.livello.limite) : null;
+    let titolo = '1 · Prima le dita <small>10–15 minuti, adesso che sei caldo e fresco</small>';
+    if (dopo) titolo = 'Per finire: resistenza delle dita <small>dopo i blocchi, 15–20 minuti</small>';
+    else if (facoltative) titolo = '1 · Dita, se ti va <small>poche serie corte, poi i Progetti. Se oggi non ti va, salta</small>';
+    // Sospensioni massime: serie e carico di oggi, dal ciclo e dal test
+    const d = scelto === 'bm1000-max' ? p.dose : null;
+    const carico = d && d.zavorra !== null ? `${d.zavorra >= 0 ? '+' : ''}${d.zavorra.toLocaleString('it-IT')} kg` : '';
+    const dose = d ? `<p class="dose-oggi"><b>Oggi: ${d.serie} serie da 10 s${carico ? `, carico ${carico}` : ''}</b>
+        <small>${carico ? `${d.percentuale}% del tuo ultimo test` : 'carico dal tuo test'}${d.mantenimento ? ', per mantenere' : ''}.</small></p>` : '';
+    const scelta = p.proposti.length > 1
+      ? `<label>Oggi <select id="sel-dita">${p.proposti.map((id) => `<option value="${id}" ${id === scelto ? 'selected' : ''}>${esc(PROTOCOLLI[id].attrezzo)} · ${esc(PROTOCOLLI[id].nome)}</option>`).join('')}</select></label>`
+      : `<p class="testo-tenue">${esc(pr.attrezzo)} · <b>${esc(pr.nome)}</b></p>`;
     return `<div class="dita-card">
-      <h3>1 · Prima le dita <small>10–15 minuti, adesso che sei caldo e fresco</small></h3>
-      <label>Oggi <select id="sel-dita">${p.proposti.map((id) => `<option value="${id}" ${id === scelto ? 'selected' : ''}>${esc(PROTOCOLLI[id].attrezzo)} · ${esc(PROTOCOLLI[id].nome)}</option>`).join('')}</select></label>
-      ${htmlScheda(scelto, { limite: stato.livello ? Math.round(stato.livello.limite) : null, seduta: true })}
-      ${scelto === 'bm1000-max' && p.zavorraMax !== null ? `<p class="testo-tenue piccolo">Dal tuo ultimo test: parti da ${p.zavorraMax >= 0 ? '+' : ''}${p.zavorraMax.toLocaleString('it-IT')} kg.</p>` : ''}
+      <h3>${titolo}</h3>
+      ${scelta}
+      ${dose}
+      ${htmlScheda(scelto, { limite, seduta: true, indice: p.campusFatte, sedute2: p.sedute2 })}
       <div class="riga-azioni">
-        <button type="button" class="btn" data-azione="apri-timer" data-id="${scelto}">Apri nel Timer</button>
+        <button type="button" class="btn" data-azione="apri-timer" data-id="${scelto}"${d ? ` data-round="${d.serie}"` : ''}>Apri nel Timer</button>
         ${pr.tipoTest ? `<button type="button" class="btn" data-azione="nuovo-test" data-tipo="${pr.tipoTest}">Segna il test</button>` : ''}
-        <button type="button" class="btn ${seduta.ditaFatta ? 'attivo' : ''}" data-azione="dita-fatta" aria-pressed="${!!seduta.ditaFatta}">${seduta.ditaFatta ? '✓ Fatto' : 'Fatto'}</button>
+        <button type="button" class="btn ${seduta.ditaFatta ? 'attivo' : ''}" data-azione="dita-fatta" data-id="${scelto}" aria-pressed="${!!seduta.ditaFatta}">${seduta.ditaFatta ? '✓ Fatto' : 'Fatto'}</button>
       </div>
     </div>`;
   }
@@ -254,7 +273,8 @@ export function monta(main) {
     seduta = {
       id: nuovoId('q'), utente_id: me.id, data: oggiISO(), inizio: Date.now(), tipo, fase: 'riscaldamento',
       composizione, riscaldati: [], esiti: {}, forma: null, termometro: null, versione: '', versioneScelta: '',
-      conDita: tipo === piano.tipo ? piano.dita : (tipo === 'A' || tipo === 'C') && !(stato.profilo && stato.profilo.infortunio_attuale),
+      conDita: tipo === piano.tipo ? piano.dita : ditaPerSeduta({ tipo, profilo: stato.profilo, fase: piano.fase }).dita,
+      ditaFacoltative: tipo === piano.tipo ? !!piano.ditaFacoltative : ditaPerSeduta({ tipo, profilo: stato.profilo, fase: piano.fase }).facoltative,
       dita: '', ditaFatta: false,
     };
     salva();
@@ -448,7 +468,7 @@ export function monta(main) {
         seduta.dita = el.dataset.id;
         salva();
         try {
-          localStorage.setItem(K_TIMER, JSON.stringify(pr.timer));
+          localStorage.setItem(K_TIMER, JSON.stringify(el.dataset.round ? { ...pr.timer, round: Number(el.dataset.round) } : pr.timer));
           localStorage.setItem(K_TIMER_BLOCCHI, '0');
         } catch (err) { /* niente */ }
         location.hash = '#/timer';
@@ -456,7 +476,7 @@ export function monta(main) {
       }
       case 'dita-fatta':
         seduta.ditaFatta = !seduta.ditaFatta;
-        if (!seduta.dita) { const sel = main.querySelector('#sel-dita'); seduta.dita = sel ? sel.value : ''; }
+        if (!seduta.dita) { const sel = main.querySelector('#sel-dita'); seduta.dita = sel ? sel.value : (el.dataset.id || ''); }
         salva(); render();
         break;
       case 'fine-seduta': fineSeduta(); break;

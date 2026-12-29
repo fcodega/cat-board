@@ -12,8 +12,8 @@ import { esc, impostaHeader } from '../ui.js';
 const K_TIMER = 'cb.training';
 const K_TIMER_BLOCCHI = 'cb.training.blocchi';
 const GRUPPI = [
-  ['Beastmaker 1000', ['test-sosp20', 'bm1000-rip', 'bm1000-max']],
-  ['Beastmaker 2000', ['bm2000-rip']],
+  ['Beastmaker 1000', ['test-sosp20', 'bm1000-rip', 'bm1000-max', 'abrahangs']],
+  ['Beastmaker 2000', ['bm2000-rip', 'trazioni-braccio']],
   ['Allena-pinza', ['pinza']],
   ['Pan Güllich', ['campus-piedi', 'campus-3', 'campus-2']],
 ];
@@ -49,7 +49,7 @@ function htmlProblema(p, limite) {
  * HTML di una scheda. `limite` = grado limite (indice) di chi guarda; `seduta`: versione per la seduta
  * (problemi del giorno nell'ordine giusto, senza le parti generali).
  */
-export function htmlScheda(id, { limite = null, seduta = false } = {}) {
+export function htmlScheda(id, { limite = null, seduta = false, indice = 0, sedute2 = Infinity } = {}) {
   const pr = PROTOCOLLI[id];
   if (!pr) return '';
   const bm = SCHEDE_BM[id];
@@ -68,7 +68,7 @@ export function htmlScheda(id, { limite = null, seduta = false } = {}) {
       ${bm.difficile ? `<p class="testo-tenue">Più difficile: ${esc(bm.difficile)}</p>` : ''}
       <p class="testo-tenue piccolo">Mano sinistra sulla presa numerata, destra sulla sua gemella. Fonte: ${esc(bm.fonte)}</p>`;
   } else if (id.startsWith('campus')) {
-    const ids = seduta ? sedutaCampus(id, limite) : PROBLEMI_CAMPUS.filter((p) => p.protocollo === id).map((p) => p.id);
+    const ids = seduta ? sedutaCampus(id, limite, { indice, sedute2 }) : PROBLEMI_CAMPUS.filter((p) => p.protocollo === id).map((p) => p.id);
     const problemi = ids.map(problemaCampus).filter(Boolean);
     corpo = `${seduta && id === 'campus-2' ? '<p class="testo-tenue">Prima Gradini e Saltagradini sul 3 cm per scaldarti, poi il 2 cm.</p>' : ''}
       <div class="problemi">${problemi.map((p) => htmlProblema(p, limite)).join('')}</div>
@@ -108,7 +108,7 @@ export function monta(main, [id]) {
         <ul class="lista-schede">${ids.map((x) => {
           const req = p.requisiti[x];
           return `<li><a href="#/scheda/${x}"><span><b>${esc(PROTOCOLLI[x].nome)}</b>
-            <small>${req && req.ok ? 'Per te' : `Requisito: ${esc(req ? req.testo : '')}`}</small></span><span aria-hidden="true">›</span></a></li>`;
+            <small>${req && req.ok ? (PROTOCOLLI[x].facoltativo ? 'Facoltativi, a casa' : 'Per te') : `Requisito: ${esc(req ? req.testo : '')}`}</small></span><span aria-hidden="true">›</span></a></li>`;
         }).join('')}</ul></section>`).join('')}
     </div>`;
   }

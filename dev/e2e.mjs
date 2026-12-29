@@ -691,10 +691,13 @@ try {
     await scatta('11c-seduta');
     if (await conta('[data-azione=apri-timer]')) {
       assert.ok(await conta('.dita-card .disegno-bm, .dita-card .disegno-campus, .dita-card .elenco-istruzioni'), 'scheda dell\'attrezzo nella seduta');
+      // Fase di forza, prima settimana, test a 120%: sospensioni massime, 3 serie, carico dall'85% del test
+      assert.match(await testo('.dita-card .dose-oggi'), /Oggi: 3 serie da 10 s, carico \+1,5 kg/);
       await clic('[data-azione=apri-timer]');
       await attendi(`location.hash === '#/timer' && document.querySelectorAll('.campo-num').length === 4`);
       const imp = await p.valuta(`JSON.parse(localStorage.getItem('cb.training'))`);
-      assert.ok(imp.lavoro === 7 || imp.lavoro === 10, `tempi del protocollo nel Timer: ${JSON.stringify(imp)}`);
+      assert.equal(imp.lavoro, 10, `tempi delle sospensioni massime nel Timer: ${JSON.stringify(imp)}`);
+      assert.equal(imp.round, 3, 'le serie di oggi');
       await vai('#/training');
       await attendi(`!!document.querySelector('.seduta .dita-card')`, { messaggio: 'la seduta è ancora lì' });
       await clic('[data-azione=dita-fatta]');
@@ -742,7 +745,7 @@ try {
 
   await passo('schede attrezzi: Beastmaker disegnato con le prese, pan Güllich con le mosse', async () => {
     await vai('#/schede');
-    await attendi(`document.querySelectorAll('.lista-schede li').length === 8`, { messaggio: '8 schede' });
+    await attendi(`document.querySelectorAll('.lista-schede li').length === 10`, { messaggio: '10 schede' });
     await vai('#/scheda/bm1000-rip');
     await attendi(`document.querySelectorAll('.disegno-bm').length === 3`, { messaggio: '3 esercizi col disegno' });
     assert.equal(await conta('.esercizi-bm li:first-child .bm-presa.accesa'), 4, 'tacca grande e media, a sinistra e a destra');

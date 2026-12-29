@@ -90,7 +90,7 @@ Nella scheda `utenti` vedrai il nome, ma il PIN è salvato solo come *hash* con 
 4. Clicca **Esegui il deployment** (se lo chiede, autorizza di nuovo come al punto 1.6).
 5. Copia l'**URL dell'app web**: è lungo e finisce con **`/exec`**.
 6. Prova: incolla l'URL nel browser. Deve comparire una riga come
-   `{"ok":true,"app":"Cat Climbing","versione":"1.5.0"}`.
+   `{"ok":true,"app":"Cat Climbing","versione":"1.6.0"}`.
 
 > ⚠️ **Se in futuro modifichi `Code.gs`**, salvare non basta: vai su
 > **Esegui il deployment → Gestisci deployment**, clicca la **matita** ✏️, in **Versione** scegli
@@ -220,23 +220,34 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
   La seduta: **riscaldamento** a gradini, **termometro** (un blocco che conosci: in quanti tentativi?) e **forma**
   da 1 a 5, da cui l'app consiglia la versione (*in forma*, *stanco*: un terzo in meno, *poco esplosivo*: un grado
   in meno); poi i blocchi della **parte principale** da segnare ✓/✗ coi tentativi, il **recupero** a tempo e, quando
-  hai i requisiti, 10–15 minuti di **dita** (Beastmaker 1000/2000, allena-pinza, pan Güllich) con i tempi già pronti
-  nel Timer. Sotto: il tuo **livello** (grado limite, punteggio stile 8a con 8A = 1000, fasce Volume/Duro/Limite),
+  hai i requisiti, le **dita** (Beastmaker 1000/2000, allena-pinza, pan Güllich) con i tempi già pronti nel Timer.
+  Le dita vanno a **blocchi di 16 settimane**, contati dalla prima seduta: 8 di **forza** (sospensioni massime prima
+  delle Ripetizioni e della Sfida: serie 3-4-4 nel ciclo, carico dal test all'85% nel primo ciclo e al 90% nel
+  secondo, al massimo 2 kg in più alla volta), 4 di **potenza** (pan Güllich prima delle Ripetizioni, mai prima della
+  Sfida; sospensioni ridotte a 2 serie), 4 di **resistenza** (ripetute del Beastmaker 2000 in fondo alle Ripetizioni,
+  dopo i blocchi); poi il test e si ricomincia. Con 2 sedute a settimana, nella forza, anche prima dei Progetti
+  2–3 serie corte di sospensioni, **facoltative**. Al massimo 2 sedute di dita in 7 giorni, 48 ore tra due, 72 dopo
+  il pan Güllich. Sotto: il tuo **livello** (grado limite, punteggio stile 8a con 8A = 1000, fasce Volume/Duro/Limite),
   le tue sedute, il **profilo atleta** (età, peso, anni, sedute a settimana, infortuni, obiettivo) e i **test di
   forza**. Tutto è personale: il server manda a ognuno solo i suoi dati, nemmeno l'admin vede quelli degli altri
   nell'app (restano nello Sheet).
 - **Livello**: un modello logistico (lo stesso tipo usato per le classifiche degli scacchi) stima insieme il livello
   di ognuno e la difficoltà vera di ogni blocco da tutte le salite, i tentativi e i "provato, non chiuso"; i
-  benchmark fanno da metro, le salite vecchie contano meno. Lo calcola lo script e lo tiene in cache finché i dati
-  non cambiano. Nella lista, **Filtri → Per me** mostra solo i blocchi di una fascia. L'admin, in Profilo → Altro,
+  benchmark fanno da metro, le salite vecchie contano meno. Ogni grado in più divide per 3 le quote di chiudere al
+  primo tentativo (dalla 1.6.0; prima era 0,7, cioè quote dimezzate, e il limite veniva quasi un grado troppo alto).
+  Lo calcola lo script e lo tiene in cache finché i dati non cambiano. Nella lista, **Filtri → Per me** mostra solo i blocchi di una fascia. L'admin, in Profilo → Altro,
   vede i **gradi da rivedere** (blocchi che sembrano più facili o più duri del grado segnato).
 - **Schede degli attrezzi** (Training → Schede degli attrezzi, e dentro la seduta): il **Beastmaker 1000 e 2000**
   disegnati con le prese da usare accese, esercizio per esercizio (presa, impugnatura, tempi, recupero, giri, come
-  renderlo più facile o più difficile), dai piani di Ned Feehally; il **pan Güllich di casa** (file 1–5 ogni 20 cm:
+  renderlo più facile o più difficile), dai piani di Ned Feehally e dai MaxHangs di Eva López (con la seconda presa a
+  3 dita aperte), più due schede che l'app non propone in seduta: gli **Abrahangs** (facoltativi, a casa, prove deboli)
+  e le **tirate a un braccio** coi piedi a terra; il **pan Güllich di casa** (file 1–5 ogni 20 cm:
   sinistra 3 cm, listelli corti centrali 2 cm sfalsati di 10 cm, destra 1 cm che non si usa per lanciare) con i
-  problemi disegnati mossa per mossa (Gradini, Saltagradini, Tocchi, Il massimo, Due mosse al massimo, Botte,
-  Doppio in su; sul 2 cm Gradini fini, Mezze misure, Cambio in corsa, Il serpente…), sbloccati in base al livello.
-  Niente prese al volo in discesa né listelli da 1 cm: le fonti li danno come i più rischiosi.
+  problemi disegnati mossa per mossa (Gradini, Saltagradini, scale sfalsate, Tocchi, Il massimo, lanci 1-4-5 e 1-2-5,
+  Scambi di mano, Botte, Doppio in su; coi piedi 1-3-massimo; sul 2 cm prima tre sedute coi piedi, poi Gradini fini,
+  Mezze misure, Cambio in corsa, Il serpente…), sbloccati in base al livello. In seduta: 2 esercizi di riscaldamento
+  e 3–4 principali che cambiano di settimana in settimana, 2–3 minuti di recupero (3–5 per i doppi). Niente prese al
+  volo in discesa (solo gli scambi, 20 cm, da leggeri) né listelli da 1 cm: le fonti li danno come i più rischiosi.
 - **Timer**: un tabata che ognuno imposta come vuole: **lavoro**, **riposo**, **round** e secondi di
   **preparazione** (con − e + o scrivendo il numero; ci sono anche tre combinazioni rapide). Le impostazioni
   restano salvate sul telefono. **Inizia** apre il timer a tutto schermo: fase, round, secondi in grande,
