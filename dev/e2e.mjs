@@ -645,7 +645,7 @@ try {
     await vai('#/profilo');
   });
 
-  await passo('training: profilo atleta, livello, seduta con termometro e forma, blocchi segnati, dita nel Timer', async () => {
+  await passo('training: profilo atleta, livello, seduta con la forma (senza termometro), blocchi segnati, progetti 🚧, dita nel Timer', async () => {
     await vai('#/training');
     await attendi(`!!document.querySelector('.training')`);
     assert.equal(await p.valuta(`document.querySelector('#barra-tab a[aria-current=page]').dataset.tab`), 'training');
@@ -676,7 +676,7 @@ try {
     await clic('.seduta [data-azione=riscaldato]');
     await clic('[data-azione=vai-termometro]');
     await attendi(`!!document.querySelector('.forma')`);
-    if (await conta('#sel-termometro')) await imposta('#sel-termometro', '2');
+    assert.equal(await conta('.seduta select'), 0, 'finito il riscaldamento non si chiedono tentativi su nessun blocco');
     await clic('[data-azione=forma][data-valore="2"]');
     await attendi(`document.querySelector('input[name=versione][value=stanco]')?.checked`, { messaggio: 'forma 2 → versione "stanco" consigliata' });
     await scatta('11b-termometro');
@@ -714,6 +714,31 @@ try {
     assert.equal(righe(db, 'test_forza').length, 1);
     const salitaRip = righe(db, 'salite').find((x) => x[2] === primo && x[8]);
     assert.ok(salitaRip && ['prima', 'ripetizione'].includes(salitaRip[8]) && salitaRip[7] === '2', 'salita segnata coi tentativi e il tipo');
+    // Progetti: oltre ai blocchi al limite ci sono tutti i progetti 🚧 in apertura, anche senza grado
+    await p.valuta(`import(new URL('js/dati.js', location.href).href).then((d) => {
+      const prese = d.getStato().prese.slice(0, 3).map((x, i) => ({ id: x.id, tipo: i === 0 ? 'partenza' : i === 2 ? 'top' : 'mano' }));
+      d.esegui('createBlock', { blocco: { id: 'b_e2e_gen', nome: '', grado: '', prese, note: 'generato' } });
+      return true;
+    })`);
+    await clic('[data-azione=inizia][data-tipo=B]');
+    await attendi(`!!document.querySelector('.seduta')`);
+    await clic('[data-azione=vai-termometro]');
+    await clic('[data-azione=forma][data-valore="4"]');
+    await clic('[data-azione=vai-principale]');
+    await attendi(`!!document.querySelector('.lista-seduta.progetti [data-tentativi="b_e2e_gen"]')`, { messaggio: 'il progetto senza grado è nella seduta Progetti' });
+    const larghezzaNome = await p.valuta(`document.querySelector('.lista-seduta.progetti .riga-blocco .senza-nome').getBoundingClientRect().width`);
+    assert.ok(larghezzaNome > 80, `il nome sta su una riga, non in colonna (${larghezzaNome}px)`);
+    await scatta('11d-progetti');
+    // Una seduta Progetti già aperta prima della correzione (senza l'elenco dei 🚧) li mostra lo stesso
+    await p.valuta(`(() => { const s = JSON.parse(localStorage.getItem('cb.seduta')); delete s.composizione.progetti; localStorage.setItem('cb.seduta', JSON.stringify(s)); return true; })()`);
+    await vai('#/timer');
+    await attendi(`location.hash === '#/timer' && document.querySelectorAll('.campo-num').length === 4`);
+    await vai('#/training');
+    await attendi(`!!document.querySelector('.lista-seduta.progetti [data-tentativi="b_e2e_gen"]')`, { messaggio: 'anche la seduta già aperta ha i 🚧' });
+    await clic('[data-azione=annulla-seduta]');
+    await attendi(`document.querySelector('#dlg-conferma').open`);
+    await clic('#dlg-conferma-ok');
+    await attendi(`!document.querySelector('.seduta')`);
     await p.valuta(`localStorage.removeItem('cb.training'); localStorage.removeItem('cb.training.blocchi'); true`);
   });
 

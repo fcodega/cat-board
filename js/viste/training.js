@@ -1,12 +1,12 @@
 /**
- * Training: livello, seduta del giorno (riscaldamento, termometro e forma, parte principale, dita),
+ * Training: livello, seduta del giorno (riscaldamento, forma, parte principale con i progetti 🚧, dita),
  * settimana, profilo atleta e test di forza. Tutto personale: il server manda a ognuno solo i suoi dati.
  * La seduta in corso resta salvata sul telefono, così si può aprire il Timer o un blocco e tornare.
  */
 import * as dati from '../dati.js';
 import {
   GRADI, nuovoId, oggiISO, versioneAlmeno, VERSIONE_TRAINING, testoLivello, gradiDellaFascia, NOMI_FASCE,
-  pianoOggi, componiSeduta, versioneConsigliata, termometroSolito, protocolliDita, PROTOCOLLI, SEDUTE_INFO,
+  pianoOggi, componiSeduta, versioneConsigliata, protocolliDita, PROTOCOLLI, SEDUTE_INFO,
   NOMI_SEDUTA, VERSIONI, percentualeTest, testoTentativi, lunediDi, formattaGiorno, ditaPerSeduta, NOMI_FASE,
 } from '../logica.js';
 import {
@@ -117,14 +117,8 @@ export function monta(main) {
           <button type="button" class="btn-spunta" data-azione="riscaldato" data-id="${esc(b.id)}" aria-pressed="${s.riscaldati.includes(b.id)}" aria-label="Fatto ${esc(nomeBlocco(b))}">✓</button></li>`).join('')
           || '<li class="testo-tenue">Nessun blocco facile mappato: scaldati come preferisci, 15–20 minuti.</li>'}</ul>
         <div class="riga-azioni"><button type="button" class="btn primario" data-azione="vai-termometro">Avanti</button></div>`;
-    } else if (s.fase === 'termometro') {
-      const tb = s.composizione.termometro && per(s.composizione.termometro);
-      const solito = termometroSolito(stato.sedute || []);
+    } else if (s.fase === 'termometro') { // (il nome è rimasto: ora si chiede solo come stai)
       corpo = `<h3>Come stai oggi?</h3>
-        ${tb ? `<p class="testo-tenue">Il termometro: un blocco che conosci bene. Fallo e dimmi in quanti tentativi${solito ? ` (di solito ${solito})` : ''}.</p>
-          <ul class="lista-seduta"><li>${rigaBlocco(tb)}</li></ul>
-          <label>Tentativi sul termometro <select id="sel-termometro">${opzioniTentativi(s.termometro || '', 'Scegli…')}</select></label>`
-          : '<p class="testo-tenue">Il termometro arriverà quando avrai qualche blocco facile già chiuso.</p>'}
         <fieldset class="forma"><legend>Come ti senti, da 1 a 5</legend>
           ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="btn ${Number(s.forma) === n ? 'attivo' : ''}" data-azione="forma" data-valore="${n}" aria-pressed="${Number(s.forma) === n}">${n}</button>`).join('')}
         </fieldset>
@@ -135,6 +129,9 @@ export function monta(main) {
         <div class="riga-azioni"><button type="button" class="btn primario" data-azione="vai-principale" ${s.forma ? '' : 'disabled'}>Inizia la parte principale</button></div>`;
     } else {
       const righe = s.composizione.principale.map((id) => per(id)).filter(Boolean);
+      // Le sedute Progetti iniziate prima che ci fossero i 🚧 li calcolano adesso
+      const idsProgetti = s.composizione.progetti || (s.tipo === 'B' ? componiSeduta({ tipo: 'B', der, livello: stato.livello }).progetti : []);
+      const progetti = idsProgetti.map((id) => per(id)).filter(Boolean);
       const conRecupero = s.tipo === 'B' || s.tipo === 'C';
       // Forza e potenza vanno subito dopo il riscaldamento, prima del pannello: mai con le dita stanche. Le
       // ripetute che pompano (fase di resistenza) invece vanno in fondo, dopo i blocchi.
@@ -145,21 +142,28 @@ export function monta(main) {
         <h3>${dita ? '2 · ' : ''}${esc(info.titolo)}</h3>
         <p class="testo-tenue">${esc(info.regola)}</p>
         ${conRecupero ? `<div class="recupero"><button type="button" class="btn" data-azione="recupero" data-secondi="${s.tipo === 'B' ? 240 : 180}">Recupero ${s.tipo === 'B' ? '4' : '3'} min</button><span id="recupero-tempo" aria-live="polite"></span></div>` : ''}
-        <ul class="lista-seduta principale">${righe.map((b) => {
-          const esito = s.esiti[b.id];
-          const fascia = b.fascia ? `<span class="fascia ${b.fascia}">${esc(NOMI_FASCE[b.fascia])}</span>` : '';
-          return `<li class="${esito ? 'fatto' : ''}">${rigaBlocco(b, fascia)}
-            ${esito
-              ? `<span class="esito ${esito.ok ? 'ok' : 'ko'}">${esito.ok ? '✓ chiuso' : '✗ non chiuso'}, ${esc(testoTentativi(esito.tentativi) || '')}</span>`
-              : `<div class="esito-azioni"><select data-tentativi="${esc(b.id)}" aria-label="Tentativi su ${esc(nomeBlocco(b))}">${opzioniTentativi(s.tipo === 'A' || s.tipo === 'S' ? 1 : '')}</select>
-                <button type="button" class="btn" data-azione="esito" data-ok="1" data-id="${esc(b.id)}">✓ Chiuso</button>
-                <button type="button" class="btn" data-azione="esito" data-ok="0" data-id="${esc(b.id)}">✗ No</button></div>`}
-          </li>`;
-        }).join('') || '<li class="testo-tenue">Nessun blocco adatto oggi: servono più blocchi graduati in questa fascia.</li>'}</ul>
+        <ul class="lista-seduta principale">${righe.map((b) => rigaEsito(s, b)).join('')
+          || '<li class="testo-tenue">Nessun blocco adatto oggi: servono più blocchi graduati in questa fascia.</li>'}</ul>
+        ${progetti.length ? `<h3>🚧 Progetti in apertura</h3>
+          <p class="testo-tenue">Tutti quelli aperti, anche senza grado: provali e segna com'è andata.</p>
+          <ul class="lista-seduta progetti">${progetti.map((b) => rigaEsito(s, b)).join('')}</ul>` : ''}
         ${ditaDopo}
         <div class="riga-azioni"><button type="button" class="btn primario" data-azione="fine-seduta">Fine seduta</button></div>`;
     }
     return `<section class="sezione seduta" aria-label="Seduta in corso">${testa}${corpo}</section>`;
+  }
+
+  /** Un blocco della parte principale: tentativi e ✓ / ✗, oppure com'è andata. */
+  function rigaEsito(s, b) {
+    const esito = s.esiti[b.id];
+    const fascia = b.fascia ? `<span class="fascia ${b.fascia}">${esc(NOMI_FASCE[b.fascia])}</span>` : '';
+    return `<li class="${esito ? 'fatto' : ''}">${rigaBlocco(b, fascia)}
+      ${esito
+        ? `<span class="esito ${esito.ok ? 'ok' : 'ko'}">${esito.ok ? '✓ chiuso' : '✗ non chiuso'}, ${esc(testoTentativi(esito.tentativi) || '')}</span>`
+        : `<div class="esito-azioni"><select data-tentativi="${esc(b.id)}" aria-label="Tentativi su ${esc(nomeBlocco(b))}">${opzioniTentativi(s.tipo === 'A' || s.tipo === 'S' ? 1 : '')}</select>
+          <button type="button" class="btn" data-azione="esito" data-ok="1" data-id="${esc(b.id)}">✓ Chiuso</button>
+          <button type="button" class="btn" data-azione="esito" data-ok="0" data-id="${esc(b.id)}">✗ No</button></div>`}
+    </li>`;
   }
 
   function htmlDita(stato, p) {
@@ -288,7 +292,7 @@ export function monta(main) {
     seduta.versione = versione;
     // La parte principale si ricompone con la versione scelta; il riscaldamento resta quello fatto
     const nuova = componiSeduta({ tipo: seduta.tipo, versione, der: dati.getDerivato(), livello: stato.livello });
-    seduta.composizione = { ...seduta.composizione, principale: nuova.principale };
+    seduta.composizione = { ...seduta.composizione, principale: nuova.principale, progetti: nuova.progetti };
     seduta.fase = 'principale';
     salva();
     render();
@@ -416,11 +420,7 @@ export function monta(main) {
 
   main.addEventListener('change', (e) => {
     if (!seduta) return;
-    if (e.target.id === 'sel-termometro') {
-      seduta.termometro = Number(e.target.value) || null;
-      if (seduta.forma) aggiornaConsiglio();
-      salva();
-    } else if (e.target.name === 'versione') {
+    if (e.target.name === 'versione') {
       seduta.versioneScelta = e.target.value;
       salva();
     } else if (e.target.id === 'sel-dita') {
@@ -431,7 +431,7 @@ export function monta(main) {
   });
 
   function aggiornaConsiglio() {
-    const consigliata = versioneConsigliata({ forma: seduta.forma, termometro: seduta.termometro, solito: termometroSolito(dati.getStato().sedute || []) });
+    const consigliata = versioneConsigliata({ forma: seduta.forma });
     seduta.versioneConsigliata = consigliata;
     seduta.versioneScelta = consigliata;
   }

@@ -567,8 +567,8 @@ function mescola(arr, caso) {
 }
 
 /**
- * Compone la seduta per chi ha questo livello. Restituisce gli id dei blocchi del riscaldamento, del
- * termometro e della parte principale. Senza livello parte da un limite di 6B.
+ * Compone la seduta per chi ha questo livello. Restituisce gli id dei blocchi del riscaldamento, della
+ * parte principale e (Progetti) di tutti i progetti 🚧 in apertura. Senza livello parte da un limite di 6B.
  */
 export function componiSeduta({ tipo, versione = 'piena', der, livello, caso = Math.random }) {
   const theta = livello ? livello.theta : 6 - DELTA_LIMITE;
@@ -586,31 +586,38 @@ export function componiSeduta({ tipo, versione = 'piena', der, livello, caso = M
     riscaldamento.push(...medi.slice(0, 2).map((b) => b.id));
   }
   const unici = [...new Set(riscaldamento)];
-  // Termometro: il blocco della fascia volume che hai rifatto più volte
-  const volume = utili.filter((b) => pf(b) >= 0.7 && b.salitoDaMe);
-  const termometro = volume.length ? [...volume].sort((a, b) => b.volteMie - a.volteMie || a.d - b.d)[0].id : null;
 
   const n = (QUANTI[tipo] || QUANTI.A)[versione] || QUANTI[tipo].piena;
   let principale = [];
+  let progetti = [];
   if (tipo === 'A' || tipo === 'S') {
+    // Prima i blocchi che non hai fatto nel riscaldamento; quelli del riscaldamento si rifanno solo in fondo,
+    // se ne mancano (con pochi blocchi il riscaldamento non deve sparire, né la parte principale)
     const soglia = tipo === 'S' ? 0.8 : (versione === 'esplosivo' ? 0.8 : 0.7);
-    const fatti = mescola(utili.filter((b) => !b.in_apertura && b.salitoDaMe && pf(b) >= soglia && b.id !== termometro), caso)
+    const fuori = new Set(unici);
+    const adatti = utili.filter((b) => !b.in_apertura && pf(b) >= soglia);
+    const fatti = mescola(adatti.filter((b) => b.salitoDaMe && !fuori.has(b.id)), caso)
       .sort((a, b) => String(a.ultimaMia).localeCompare(String(b.ultimaMia)));
-    const nuovi = mescola(utili.filter((b) => !b.in_apertura && !b.salitoDaMe && pf(b) >= soglia), caso);
-    principale = [...fatti, ...nuovi].slice(0, n).map((b) => b.id);
+    const nuovi = mescola(adatti.filter((b) => !b.salitoDaMe && !fuori.has(b.id)), caso);
+    const rifatti = unici.filter((id) => adatti.some((b) => b.id === id)).map((id) => ({ id }));
+    principale = [...fatti, ...nuovi, ...rifatti].slice(0, n).map((b) => b.id);
   } else if (tipo === 'B') {
-    const nelLimite = utili.filter((b) => !b.salitoDaMe && pf(b) < 0.2 && pChiudi(theta, b.d, 5) >= 0.2);
-    const priorita = (b) => (b.progetto ? 0 : b.provatiMiei.length ? 1 : b.in_apertura ? 3 : 2);
+    const nelLimite = utili.filter((b) => !b.in_apertura && !b.salitoDaMe && pf(b) < 0.2 && pChiudi(theta, b.d, 5) >= 0.2);
+    const priorita = (b) => (b.progetto ? 0 : b.provatiMiei.length ? 1 : 2);
     let scelti = mescola(nelLimite, caso).sort((a, b) => priorita(a) - priorita(b));
     if (versione === 'esplosivo') scelti = scelti.filter((b) => pChiudi(theta, b.d, 5) >= 0.35).concat(scelti.filter((b) => pChiudi(theta, b.d, 5) < 0.35));
     principale = scelti.slice(0, n).map((b) => b.id);
+    // I progetti 🚧 in apertura ci sono tutti, col grado o senza: i più nuovi in cima
+    progetti = der.blocchi.filter((b) => b.in_apertura && !b.salitoDaMe && b.prese.length && !b.preseMancanti)
+      .sort((a, b) => String(b.creato_il).localeCompare(String(a.creato_il))).map((b) => b.id);
   } else if (tipo === 'C') {
     const mai = utili.filter((b) => !b.salitoDaMe && !b.provatiMiei.length);
     const bersaglio = versione === 'esplosivo' ? 0.6 : 0.5;
     const scelti = mescola(mai, caso).sort((a, b) => Math.abs(pChiudi(theta, a.d, 3) - bersaglio) - Math.abs(pChiudi(theta, b.d, 3) - bersaglio));
     principale = scelti.slice(0, n).sort((a, b) => a.d - b.d).map((b) => b.id);
   }
-  return { riscaldamento: unici.filter((id) => !principale.includes(id)), termometro, principale };
+  const ripetizioni = tipo === 'A' || tipo === 'S';
+  return { riscaldamento: unici.filter((id) => (ripetizioni || !principale.includes(id)) && !progetti.includes(id)), principale, progetti };
 }
 
 /* ---------- Dita: trave, pinza, pan Güllich ---------- */

@@ -124,10 +124,42 @@ describe('composizione della seduta', () => {
     const r = componiSeduta({ tipo: 'A', der, livello: s.livello, caso: seq(1) });
     assert.ok(r.principale.length >= 5);
     assert.ok(r.principale.every((id) => per(id).fascia === 'volume'));
-    const fatti = r.principale.filter((id) => per(id).salitoDaMe).map((id) => per(id).ultimaMia);
+    const fatti = r.principale.filter((id) => per(id).salitoDaMe && !r.riscaldamento.includes(id)).map((id) => per(id).ultimaMia);
     assert.deepEqual(fatti, [...fatti].sort());
-    assert.ok(r.termometro && per(r.termometro).salitoDaMe);
-    assert.ok(!r.principale.includes(r.termometro));
+  });
+
+  test('Ripetizioni con pochi blocchi: il riscaldamento resta; i suoi blocchi si rifanno solo in fondo, se ne mancano', () => {
+    for (const quanti of [8, 3]) {
+      const pochi = blocchi.filter((b) => GRADI.indexOf(b.grado) <= GRADI.indexOf('5+')).slice(0, quanti);
+      const d3 = deriva({ ...s, blocchi: pochi, salite: salite.filter((x) => pochi.some((b) => b.id === x.blocco_id)) }, ME);
+      const r = componiSeduta({ tipo: 'A', der: d3, livello: s.livello, caso: seq(5) });
+      assert.equal(r.riscaldamento.length, Math.min(5, pochi.length), `${quanti} blocchi, riscaldamento: ${r.riscaldamento}`);
+      assert.ok(r.principale.length >= 1, `${quanti} blocchi: parte principale vuota`);
+      const primoRifatto = r.principale.findIndex((id) => r.riscaldamento.includes(id));
+      assert.ok(primoRifatto === -1 || r.principale.slice(primoRifatto).every((id) => r.riscaldamento.includes(id)), `${quanti} blocchi: prima quelli nuovi`);
+      if (quanti === 8) assert.ok(primoRifatto > 0, 'con 8 blocchi ce ne sono di nuovi da fare prima');
+    }
+  });
+
+  test('niente termometro: finito il riscaldamento non si rifà nessun blocco', () => {
+    // Era il blocco rifatto più volte, a parità il più facile: quasi sempre il primo del riscaldamento
+    for (const tipo of ['A', 'B', 'C']) assert.ok(!('termometro' in componiSeduta({ tipo, der, livello: s.livello, caso: seq(4) })), tipo);
+  });
+
+  test('Progetti: anche tutti i progetti 🚧 in apertura, coi più nuovi in cima; non quelli già chiusi né senza prese', () => {
+    const pr = (id, extra) => ({ id, nome: '', grado: '', tracciatore_id: 'x', prese: [{ id: 'p', tipo: 'top' }], note: '', creato_il: '2026-12-01T10:00:00Z', benchmark: false, in_apertura: true, ...extra });
+    const conProgetti = {
+      ...s,
+      blocchi: [...blocchi, pr('gen1', { creato_il: '2026-12-20T10:00:00Z' }), pr('gen2', { creato_il: '2026-12-21T10:00:00Z' }), pr('aperto6c', { nome: 'Aperto', grado: '6C' }), pr('senza-prese', { prese: [] }), pr('chiuso')],
+      salite: [...salite, { id: 'sx', utente_id: ME.id, blocco_id: 'chiuso', data: '2026-12-22', tipo: 'prima' }],
+    };
+    const d2 = deriva(conProgetti, ME);
+    for (const versione of ['piena', 'stanco']) {
+      const r = componiSeduta({ tipo: 'B', versione, der: d2, livello: s.livello, caso: seq(2) });
+      assert.deepEqual(r.progetti, ['gen2', 'gen1', 'aperto6c'], versione);
+      assert.ok(r.principale.length && r.principale.every((id) => !d2.perId.get(id).in_apertura), 'i blocchi al limite restano, senza doppioni');
+    }
+    assert.deepEqual(componiSeduta({ tipo: 'A', der: d2, livello: s.livello, caso: seq(2) }).progetti, []);
   });
 
   test('Progetti: solo blocchi nella fascia limite, non ancora chiusi; da stanco meno blocchi', () => {
