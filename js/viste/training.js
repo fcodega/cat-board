@@ -14,7 +14,7 @@ import {
   $, esc, impostaHeader, apriModulo, conferma, toast, classeGrado, testoGrado, nomeBlocco, festeggia, opzioniGradi,
 } from '../ui.js';
 import { htmlScheda } from './schede.js';
-import { BIP, preparaAudio, riprendiAudio, bip } from '../suoni.js';
+import { BIP, preparaAudio, riprendiAudio, chiudiAudio, bip } from '../suoni.js';
 
 const K_SEDUTA = 'cb.seduta';
 const K_TIMER = 'cb.training'; // impostazioni del Timer (vedi timer.js)
@@ -43,6 +43,7 @@ export function monta(main) {
   let seduta = null;
   let timerRecupero = 0; // il conto del recupero (seduta.recupero = { fine, dopo }) gira finché la vista è aperta
   let sveglia = null; // schermo acceso mentre conta
+  let bipFinoA = 0; // fino a quando suona il "Via!": l'audio si libera dopo
 
   function vecchio() {
     return !versioneAlmeno(dati.getStato().versione, VERSIONE_TRAINING);
@@ -375,10 +376,16 @@ export function monta(main) {
 
   /* ---------- Recupero: conto alla rovescia salvato nella seduta ---------- */
 
-  /** Parte dentro un tocco (iOS permette l'audio solo così); non ferma la musica di altre app. */
+  /**
+   * Parte dentro un tocco (iOS permette l'audio solo così). Come nel Timer il bip suona anche col silenzioso:
+   * su iPhone la musica di altre app si ferma finché il recupero non finisce, poi l'audio si libera.
+   */
   function avviaConto(secondi, dopo) {
-    preparaAudio({ esclusivo: false });
+    preparaAudio();
     seduta.recupero = { fine: Date.now() + secondi * 1000, dopo };
+  }
+  function liberaAudio() {
+    if (Date.now() >= bipFinoA) chiudiAudio();
   }
 
   /** Dopo ogni disegno: fa girare il conto se c'è; se è scaduto mentre eri altrove lo chiude senza suonare. */
@@ -387,7 +394,8 @@ export function monta(main) {
     timerRecupero = 0;
     const r = seduta && seduta.recupero;
     if (r && r.fine <= Date.now()) { seduta.recupero = null; salva(); }
-    if (!seduta || !seduta.recupero) { lasciaSpegnere(); return; }
+    if (!seduta || !seduta.recupero) { lasciaSpegnere(); liberaAudio(); return; }
+    preparaAudio(); // tornando da un'altra pagina (il Timer libera l'audio quando finisce)
     tieniAcceso();
     timerRecupero = setInterval(tickConto, 250);
   }
@@ -418,7 +426,9 @@ export function monta(main) {
       bip(BIP.via);
       setTimeout(() => bip(BIP.via), 750);
       navigator.vibrate?.([200, 100, 200]);
-    }
+      bipFinoA = Date.now() + 1600;
+      setTimeout(liberaAudio, 1650);
+    } else liberaAudio();
     const box = main.querySelector('.conto-recupero');
     if (box) {
       box.classList.add('via');
@@ -630,6 +640,7 @@ export function monta(main) {
     smonta() {
       clearInterval(timerRecupero);
       lasciaSpegnere();
+      if (!seduta || !seduta.recupero) { bipFinoA = 0; chiudiAudio(); } // a conto aperto l'audio resta pronto per il bip
       document.removeEventListener('visibilitychange', alRitorno);
     },
   };

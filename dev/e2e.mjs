@@ -684,8 +684,11 @@ try {
     await attendi(`document.querySelector('.pre-riscaldamento [data-id=trazioni]').getAttribute('aria-pressed') === 'true'`, { messaggio: 'spunta del pre-riscaldamento' });
     // Spuntando un blocco del riscaldamento parte da solo il recupero, col blocco dopo
     const nRisc = await conta('.seduta [data-azione=riscaldato]');
+    // Come su iPhone (Audio Session API): "playback" = il bip suona anche col silenzioso
+    await p.valuta(`navigator.audioSession = navigator.audioSession || { type: 'auto' }; true`);
     await clic('.seduta [data-azione=riscaldato]');
     await attendi(`!!document.querySelector('.conto-recupero')`, { messaggio: 'parte il recupero' });
+    assert.equal(await p.valuta(`navigator.audioSession.type`), 'playback', 'il bip del recupero suona anche in silenzioso');
     assert.match(await testo('.conto-recupero'), nRisc > 1 ? /poi:/ : /parte principale/);
     const secondi = `(() => { const [m, s] = document.querySelector('.conto-recupero [data-campo=tempo]').textContent.split(':').map(Number); return m * 60 + s; })()`;
     const all0 = await p.valuta(secondi);
@@ -706,6 +709,7 @@ try {
     assert.equal(await p.valuta(`JSON.parse(localStorage.getItem('cb.seduta')).recupero.fine`), fineConto);
     await clic('.conto-recupero [data-azione=recupero-salta]');
     await attendi(`!document.querySelector('.conto-recupero') && !JSON.parse(localStorage.getItem('cb.seduta')).recupero`, { messaggio: 'salta il recupero' });
+    assert.equal(await p.valuta(`navigator.audioSession.type`), 'auto', 'finito il recupero l\'audio si libera: la musica può ripartire');
     // A zero: "Via!", poi la barra sparisce e il recupero non resta salvato
     await p.valuta(`(() => { const s = JSON.parse(localStorage.getItem('cb.seduta')); s.recupero = { fine: Date.now() + 2500, dopo: 'principale' }; localStorage.setItem('cb.seduta', JSON.stringify(s)); return true; })()`);
     await vai('#/timer');

@@ -17,9 +17,10 @@ export const BIP = {
 };
 let audio = null;
 /**
- * `esclusivo` (Timer): su iPhone col tipo "playback" i suoni partono anche col silenzioso (iOS 16.4+), ma la
- * musica di altre app si ferma. Il recupero della seduta (esclusivo: false) lascia stare la musica: in
- * silenzioso su iPhone non suona. Va impostato prima di far partire l'audio.
+ * `esclusivo` (di base, Timer e recupero della seduta): su iPhone col tipo "playback" i suoni partono anche
+ * col silenzioso (iOS 16.4+), ma la musica di altre app si ferma finché non si chiama chiudiAudio.
+ * `esclusivo: false` lascia stare la musica, ma in silenzioso su iPhone non suona. Va impostato prima di far
+ * partire l'audio.
  */
 export function preparaAudio({ esclusivo = true } = {}) {
   try { if (esclusivo && navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* niente */ }
