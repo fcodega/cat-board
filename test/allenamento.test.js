@@ -128,7 +128,8 @@ describe('salite e dati personali (1.5.0)', () => {
     const giulia = b.tutto(b.tok.giulia);
     assert.ok(marco.livello.limite > giulia.livello.limite + 2, `${marco.livello.limite} vs ${giulia.livello.limite}`);
     assert.ok(marco.livello.limite >= 11, `flash fino al 7A+: limite ${marco.livello.limite}`);
-    assert.equal(marco.livello.punteggio, Math.round(1000 + 50 * (marco.livello.limite - 16)));
+    // Il punteggio viene dal limite non arrotondato; il limite che arriva è arrotondato al centesimo (±0,25 punti)
+    assert.ok(Math.abs(marco.livello.punteggio - (1000 + 50 * (marco.livello.limite - 16))) <= 0.75, `punteggio ${marco.livello.punteggio}, limite ${marco.livello.limite}`);
     assert.equal(Object.keys(marco.difficolta).length, 6, 'difficoltà di tutti i blocchi');
     assert.deepEqual(marco.difficolta, giulia.difficolta, 'la difficoltà è uguale per tutti');
     assert.notDeepEqual(marco.livello, giulia.livello);
