@@ -39,6 +39,7 @@ const FILE_APP = [
   'js/viste/timer.js',
   'js/viste/schede.js',
   'js/attrezzi.js',
+  'js/suoni.js',
   'js/viste/utenti.js',
   'icons/favicon-32.png',
   'icons/icon-192.png',

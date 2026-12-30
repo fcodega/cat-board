@@ -13,6 +13,7 @@ import {
 import {
   $, esc, impostaHeader, classeGrado, testoGrado, nomeBlocco, festeggia, ICONE,
 } from '../ui.js';
+import { BIP, preparaAudio, riprendiAudio, chiudiAudio, bip } from '../suoni.js';
 
 const CONFIG = self.CATBOARD_CONFIG;
 const K_IMPOSTAZIONI = 'cb.training';
@@ -174,57 +175,6 @@ export function monta(main) {
 }
 
 /* ---------- Timer a tutto schermo ---------- */
-
-/*
- * Bip: onda quadra a volume quasi pieno e costante (non sfumato), tra 1 e 2 kHz, dove l'altoparlante
- * del telefono rende di più. Misurati in Edge con un filtro che imita l'altoparlante: da 15 a 31 dB
- * sopra i bip di prima (sinusoidi sfumate, quella del riposo a 440 Hz si sentiva appena). Picco 0,8: niente
- * distorsione, purché due bip non si sovrappongano (vedi tick).
- */
-const VOLUME = 0.85;
-const BIP = {
-  conto: [1500, 0.15], // 3, 2, 1
-  lavoro: [2000, 0.5],
-  riposo: [1000, 0.5],
-};
-let audio = null;
-function preparaAudio() {
-  // iPhone: col tipo "playback" i suoni partono anche con l'interruttore del silenzioso (iOS 16.4+).
-  // Va impostato prima di far partire l'audio.
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* niente */ }
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return;
-  try {
-    audio = audio || new AC();
-    riprendiAudio();
-  } catch (e) { audio = null; }
-}
-// iOS sospende l'audio se l'app va in secondo piano o arriva una chiamata ("interrupted")
-function riprendiAudio() {
-  if (audio && audio.state !== 'running') audio.resume().catch(() => {});
-}
-function chiudiAudio() {
-  try { if (audio && audio.state === 'running') audio.suspend().catch(() => {}); } catch (e) { /* niente */ }
-  try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) { /* niente */ }
-}
-function bip([freq, durata]) {
-  if (!audio) return;
-  try {
-    const t = audio.currentTime + 0.005;
-    const osc = audio.createOscillator();
-    const g = audio.createGain();
-    osc.type = 'square';
-    osc.frequency.value = freq;
-    // attacco e rilascio di pochi millisecondi: niente "clic", il resto a volume pieno
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(VOLUME, t + 0.005);
-    g.gain.setValueAtTime(VOLUME, t + durata - 0.03);
-    g.gain.linearRampToValueAtTime(0, t + durata);
-    osc.connect(g).connect(audio.destination);
-    osc.start(t);
-    osc.stop(t + durata + 0.02);
-  } catch (e) { /* niente */ }
-}
 
 function avviaTimer(imp, blocchi) {
   const dlg = $('#dlg-timer');

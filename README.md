@@ -217,7 +217,11 @@ Prima di creare blocchi, l'admin deve dire all'app dove sono le prese sulla foto
 - **Training**: il tuo allenatore. In alto la **seduta di oggi**, scelta dal piano della settimana (2 sedute:
   Progetti + Ripetizioni, a settimane alterne Sfida; 3: Progetti, Ripetizioni, Sfida; cicli di 4 settimane con
   l'ultima di scarico; 48 ore tra due sedute dure, 72 dai 40 anni; con un infortunio solo ripetizioni facili).
-  La seduta: **riscaldamento** a gradini e **forma** da 1 a 5, da cui l'app consiglia la versione (*in forma*,
+  La seduta: **pre-riscaldamento a terra** (8–10 minuti con le spunte: saltelli, mobilità, elastico, scapole e
+  trazioni ai maniglioni del Beastmaker, piegamenti, dita coi piedi a terra; si può saltare), **riscaldamento** a
+  gradini sul pannello col **recupero che parte da solo** a ogni ✓ (45 s, 90 s o 150 s secondo quanto il blocco è
+  facile per te, 4 minuti dopo l'ultimo; in cima, con +30 s e Salta, suona a zero) e **forma** da 1 a 5, da cui
+  l'app consiglia la versione (*in forma*,
   *stanco*: un terzo in meno, *poco esplosivo*: un grado in meno); poi i blocchi della **parte principale** da
   segnare ✓/✗ coi tentativi (nei Progetti, oltre ai blocchi al tuo limite, **tutti i progetti 🚧 in apertura**,
   anche senza grado; nelle Ripetizioni i blocchi del riscaldamento si rifanno solo in fondo, se ne mancano), il

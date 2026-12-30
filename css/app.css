@@ -853,7 +853,7 @@ dialog.dlg-timer {
 .sigla-seduta.piccola { width: 28px; height: 28px; border-radius: 8px; font-size: .85rem; }
 .chip-seduta { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--sup-2); margin: 2px 2px 0 0; white-space: nowrap; }
 .chip-seduta.fatta { background: rgba(34, 197, 94, .16); color: #4ade80; }
-.seduta { display: grid; gap: 12px; }
+.seduta { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } /* mai più larga dello schermo */
 .seduta-testa {
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
   /* resta in vista scorrendo la seduta: il salvataggio è sempre a portata di dito */
@@ -861,8 +861,30 @@ dialog.dlg-timer {
   margin: -14px -14px 0; padding: 12px 14px; border-radius: var(--raggio) var(--raggio) 0 0;
   box-shadow: 0 6px 10px -8px rgba(0, 0, 0, .6);
 }
-.seduta-testa .oggi-tipo { flex: 1; min-width: 0; margin: 0; }
+.seduta-testa .oggi-tipo { flex: 1 1 0; min-width: 0; margin: 0; } /* base 0: col recupero sotto, il titolo non va a capo da solo */
 .seduta-testa .btn { flex: none; padding: 8px 14px; }
+.seduta-testa { flex-wrap: wrap; row-gap: 6px; }
+/* Recupero: una riga sotto il titolo, sempre in vista */
+.conto-recupero {
+  flex: 1 0 100%; min-width: 0; display: flex; align-items: center; gap: 8px;
+  padding-top: 8px; border-top: 1px solid var(--bordo);
+}
+.conto-tempo { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; min-width: 3.4ch; }
+.conto-dopo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: .9rem; white-space: nowrap; }
+.conto-dopo .grado.mini { flex: none; }
+.conto-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.conto-dopo small { color: var(--tenue); }
+.seduta-testa .conto-recupero .btn { padding: 4px 10px; min-height: 36px; }
+.conto-recupero.via .conto-tempo { color: #4ade80; }
+/* Pre-riscaldamento a terra: si chiude da solo quando è tutto fatto */
+.pre-riscaldamento summary { cursor: pointer; }
+.pre-riscaldamento summary h3 { display: inline; }
+.pre-riscaldamento summary small { color: var(--tenue); font-weight: 600; }
+.pre-riscaldamento .lista-pre { margin-top: 8px; }
+.voce-pre { font-size: .88rem; line-height: 1.3; }
+.lista-pre li { padding: 4px 6px 4px 10px; }
+.lista-pre .btn-spunta { width: 38px; height: 38px; font-size: 1rem; }
+.voce-pre b { white-space: nowrap; }
 .piede-seduta { margin: 4px 0 0; text-align: center; }
 .lista-seduta { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .lista-seduta li {

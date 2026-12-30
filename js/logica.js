@@ -634,6 +634,38 @@ export function sedutaDaSalvare(s, fine) {
   };
 }
 
+/** Prima del pannello, a terra: 8–10 minuti. Trazioni e scapole sui maniglioni del Beastmaker 1000 (niente sbarra). */
+export const PRE_RISCALDAMENTO = Object.freeze([
+  { id: 'saltelli', testo: 'Saltelli o corda', dose: '2 minuti' },
+  { id: 'mobilita', testo: 'Giri di braccia, spalle e polsi; apri e chiudi le mani', dose: '20 volte' },
+  { id: 'elastico', testo: 'Elastico: aperture a braccia tese e rotazioni esterne', dose: '15 + 10 per braccio' },
+  { id: 'scapole', testo: 'Scapole ai maniglioni del Beastmaker: braccia tese, solo le spalle', dose: '2 × 5' },
+  { id: 'trazioni', testo: 'Trazioni ai maniglioni del Beastmaker, facili e lente', dose: '2 × 3–5' },
+  { id: 'piegamenti', testo: 'Piegamenti', dose: '10' },
+  { id: 'dita', testo: 'Dita: tacca grande del Beastmaker, piedi a terra, ogni volta più carico', dose: '4–5 × 10 s' },
+].map(Object.freeze));
+
+/** Recupero dopo l'ultimo blocco del riscaldamento, prima della parte principale (secondi). */
+export const RECUPERO_FINE_RISCALDAMENTO = 240;
+
+/**
+ * Recupero (secondi) dopo un blocco del riscaldamento: più è facile per te, meno serve. Probabilità di
+ * flash ≥ 95% → 45 s; ≥ 85% → 90 s; meno (i blocchi più seri di Progetti e Sfida) → 150 s. Senza grado 90 s.
+ * Senza livello si parte da un limite di 6B, come in componiSeduta.
+ */
+export function recuperoRiscaldamento({ b, livello }) {
+  if (!b || b.d === null || b.d === undefined) return 90;
+  const p = pFlash(livello ? livello.theta : 6 - DELTA_LIMITE, b.d);
+  return p >= 0.95 ? 45 : p >= 0.85 ? 90 : 150;
+}
+
+/** Il prossimo blocco del riscaldamento: il primo non fatto dopo `id`, poi da capo; null se sono tutti fatti. */
+export function prossimoRiscaldamento(ordine, riscaldati, id) {
+  const i = ordine.indexOf(id);
+  const giro = [...ordine.slice(i + 1), ...ordine.slice(0, i + 1)];
+  return giro.find((x) => !riscaldati.includes(x)) ?? null;
+}
+
 /* ---------- Dita: trave, pinza, pan Güllich ---------- */
 
 export const percentualeTest = (t) => (t && t.peso_corpo ? Math.round(((Number(t.peso_corpo) + Number(t.zavorra || 0)) / Number(t.peso_corpo)) * 100) : null);

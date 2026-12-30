@@ -8,11 +8,13 @@ import {
   GRADI, nuovoId, oggiISO, versioneAlmeno, VERSIONE_TRAINING, testoLivello, gradiDellaFascia, NOMI_FASCE,
   pianoOggi, componiSeduta, versioneConsigliata, protocolliDita, PROTOCOLLI, SEDUTE_INFO,
   NOMI_SEDUTA, VERSIONI, percentualeTest, testoTentativi, lunediDi, formattaGiorno, ditaPerSeduta, NOMI_FASE, sedutaDaSalvare,
+  PRE_RISCALDAMENTO, RECUPERO_FINE_RISCALDAMENTO, recuperoRiscaldamento, prossimoRiscaldamento,
 } from '../logica.js';
 import {
   $, esc, impostaHeader, apriModulo, conferma, toast, classeGrado, testoGrado, nomeBlocco, festeggia, opzioniGradi,
 } from '../ui.js';
 import { htmlScheda } from './schede.js';
+import { BIP, preparaAudio, riprendiAudio, bip } from '../suoni.js';
 
 const K_SEDUTA = 'cb.seduta';
 const K_TIMER = 'cb.training'; // impostazioni del Timer (vedi timer.js)
@@ -31,14 +33,16 @@ function scriviSeduta(s) {
   } catch (e) { /* niente */ }
 }
 
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
 const opzioniTentativi = (scelto = '', vuota = 'Tentativi…') => `<option value="">${vuota}</option>${[1, 2, 3, 4, 5]
   .map((n) => `<option value="${n}" ${String(scelto) === String(n) ? 'selected' : ''}>${n === 1 ? '1 · al primo colpo' : n === 5 ? '5 o più' : n}</option>`).join('')}`;
 
 export function monta(main) {
   impostaHeader({ titolo: 'Training' });
   let seduta = null;
-  let timerRecupero = 0;
-  let fineRecupero = 0;
+  let timerRecupero = 0; // il conto del recupero (seduta.recupero = { fine, dopo }) gira finché la vista è aperta
+  let sveglia = null; // schermo acceso mentre conta
 
   function vecchio() {
     return !versioneAlmeno(dati.getStato().versione, VERSIONE_TRAINING);
@@ -107,13 +111,22 @@ export function monta(main) {
     const testa = `<div class="seduta-testa">
       <p class="oggi-tipo"><span class="sigla-seduta">${s.tipo}</span> ${esc(info.titolo)}${s.versione ? ` <small>${esc(VERSIONI[s.versione].nome)}</small>` : ''}</p>
       <button type="button" class="btn primario" data-azione="fine-seduta" aria-label="Salva la seduta">💾 Salva</button>
+      ${htmlConto(s, per)}
     </div>`;
     const piede = '<p class="piede-seduta"><button type="button" class="link-testo" data-azione="annulla-seduta">Annulla la seduta</button></p>';
     let corpo = '';
     if (s.fase === 'riscaldamento') {
       const righe = s.composizione.riscaldamento.map((id) => per(id)).filter(Boolean);
-      corpo = `<h3>Riscaldamento</h3>
-        <p class="testo-tenue">Dal più facile, con calma i primi, poi qualcuno più esplosivo. Tocca ✓ quando l'hai fatto.</p>
+      const pre = s.pre || [];
+      const aperta = s.preAperta ?? pre.length < PRE_RISCALDAMENTO.length; // finita si chiude, se non l'hai aperta tu
+      corpo = `<details class="pre-riscaldamento" ${aperta ? 'open' : ''}>
+          <summary data-azione="pre-apri"><h3>Prima, a terra <small>8–10 minuti${pre.length ? ` · ${pre.length}/${PRE_RISCALDAMENTO.length} ✓` : ''}</small></h3></summary>
+          <ul class="lista-seduta lista-pre">${PRE_RISCALDAMENTO.map((x) => `<li class="${pre.includes(x.id) ? 'fatto' : ''}">
+            <span class="voce-pre">${esc(x.testo)} <b>${esc(x.dose)}</b></span>
+            <button type="button" class="btn-spunta" data-azione="pre" data-id="${x.id}" aria-pressed="${pre.includes(x.id)}" aria-label="Fatto: ${esc(x.testo)}">✓</button></li>`).join('')}</ul>
+        </details>
+        <h3>Sul pannello</h3>
+        <p class="testo-tenue">Dal più facile, con calma i primi, poi qualcuno più esplosivo. Tocca ✓ quando l'hai fatto: parte da solo il recupero.</p>
         <ul class="lista-seduta">${righe.map((b) => `<li class="${s.riscaldati.includes(b.id) ? 'fatto' : ''}">${rigaBlocco(b)}
           <button type="button" class="btn-spunta" data-azione="riscaldato" data-id="${esc(b.id)}" aria-pressed="${s.riscaldati.includes(b.id)}" aria-label="Fatto ${esc(nomeBlocco(b))}">✓</button></li>`).join('')
           || '<li class="testo-tenue">Nessun blocco facile mappato: scaldati come preferisci, 15–20 minuti.</li>'}</ul>
@@ -142,7 +155,7 @@ export function monta(main) {
       corpo = `${dita}
         <h3>${dita ? '2 · ' : ''}${esc(info.titolo)}</h3>
         <p class="testo-tenue">${esc(info.regola)}</p>
-        ${conRecupero ? `<div class="recupero"><button type="button" class="btn" data-azione="recupero" data-secondi="${s.tipo === 'B' ? 240 : 180}">Recupero ${s.tipo === 'B' ? '4' : '3'} min</button><span id="recupero-tempo" aria-live="polite"></span></div>` : ''}
+        ${conRecupero ? `<div class="recupero"><button type="button" class="btn" data-azione="recupero" data-secondi="${s.tipo === 'B' ? 240 : 180}">⏱ Recupero ${s.tipo === 'B' ? '4' : '3'} min</button></div>` : ''}
         <ul class="lista-seduta principale">${righe.map((b) => rigaEsito(s, b)).join('')
           || '<li class="testo-tenue">Nessun blocco adatto oggi: servono più blocchi graduati in questa fascia.</li>'}</ul>
         ${progetti.length ? `<h3>🚧 Progetti in apertura</h3>
@@ -153,6 +166,22 @@ export function monta(main) {
         <p class="testo-tenue piccolo">Finché non la salvi la seduta non conta nel piano della settimana. Se resta aperta, il giorno dopo si salva da sola.</p>`;
     }
     return `<section class="sezione seduta" aria-label="Seduta in corso">${testa}${corpo}${piede}</section>`;
+  }
+
+  /** Il conto del recupero, nell'intestazione fissa della seduta: tempo, cosa viene dopo, +30 s, Salta. */
+  function htmlConto(s, per) {
+    const r = s.recupero;
+    if (!r || r.fine <= Date.now()) return '';
+    let dopo = 'il prossimo blocco';
+    const b = r.dopo && r.dopo !== 'principale' && r.dopo !== 'blocco' ? per(r.dopo) : null;
+    if (r.dopo === 'principale') dopo = 'la parte principale';
+    else if (b) dopo = `<span class="grado mini ${classeGrado(b.grado)}">${esc(testoGrado(b))}</span> <span class="conto-nome">${esc(nomeBlocco(b))}</span>`;
+    return `<div class="conto-recupero" role="timer">
+      <span class="conto-tempo" data-campo="tempo">${mmss(Math.ceil((r.fine - Date.now()) / 1000))}</span>
+      <span class="conto-dopo"><small>poi:</small> ${dopo}</span>
+      <button type="button" class="btn" data-azione="recupero-piu">+30 s</button>
+      <button type="button" class="btn" data-azione="recupero-salta">Salta</button>
+    </div>`;
   }
 
   /** Un blocco della parte principale: tentativi e ✓ / ✗, oppure com'è andata. */
@@ -273,7 +302,7 @@ export function monta(main) {
       ${htmlAtleta(stato)}
       <p class="testo-tenue piccolo"><a href="#/schede">Schede degli attrezzi</a> (Beastmaker, pinza, pan Güllich) · per un tabata libero c'è il <a href="#/timer">Timer</a>.</p>
     </div>`;
-    aggiornaRecupero();
+    seguiConto();
   }
 
   /* ---------- Azioni ---------- */
@@ -344,17 +373,82 @@ export function monta(main) {
     main.scrollTop = 0;
   }
 
-  function aggiornaRecupero() {
-    const el = main.querySelector('#recupero-tempo');
-    if (!el) return;
-    const resta = Math.max(0, Math.round((fineRecupero - Date.now()) / 1000));
-    el.textContent = fineRecupero && resta > 0 ? `${Math.floor(resta / 60)}:${String(resta % 60).padStart(2, '0')}` : (fineRecupero ? 'Via! 💪' : '');
-    if (fineRecupero && resta === 0) {
-      clearInterval(timerRecupero);
-      fineRecupero = 0;
-      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  /* ---------- Recupero: conto alla rovescia salvato nella seduta ---------- */
+
+  /** Parte dentro un tocco (iOS permette l'audio solo così); non ferma la musica di altre app. */
+  function avviaConto(secondi, dopo) {
+    preparaAudio({ esclusivo: false });
+    seduta.recupero = { fine: Date.now() + secondi * 1000, dopo };
+  }
+
+  /** Dopo ogni disegno: fa girare il conto se c'è; se è scaduto mentre eri altrove lo chiude senza suonare. */
+  function seguiConto() {
+    clearInterval(timerRecupero);
+    timerRecupero = 0;
+    const r = seduta && seduta.recupero;
+    if (r && r.fine <= Date.now()) { seduta.recupero = null; salva(); }
+    if (!seduta || !seduta.recupero) { lasciaSpegnere(); return; }
+    tieniAcceso();
+    timerRecupero = setInterval(tickConto, 250);
+  }
+
+  /** Il conto nell'intestazione senza ridisegnare la seduta (non si perdono i tentativi scelti nei menu). */
+  function mostraConto() {
+    const testa = main.querySelector('.seduta-testa');
+    if (!testa) return;
+    testa.querySelector('.conto-recupero')?.remove();
+    testa.insertAdjacentHTML('beforeend', htmlConto(seduta, (id) => dati.getDerivato().perId.get(id)));
+    seguiConto();
+  }
+
+  function tickConto() {
+    const r = seduta && seduta.recupero;
+    if (!r) { clearInterval(timerRecupero); return; }
+    const resta = Math.ceil((r.fine - Date.now()) / 1000);
+    const el = main.querySelector('.conto-recupero [data-campo=tempo]');
+    if (resta > 0) { if (el) el.textContent = mmss(resta); return; }
+    clearInterval(timerRecupero);
+    timerRecupero = 0;
+    const inRitardo = Date.now() - r.fine > 5000; // telefono bloccato: al ritorno niente bip vecchi
+    seduta.recupero = null;
+    salva();
+    lasciaSpegnere();
+    if (!inRitardo) {
+      riprendiAudio();
+      bip(BIP.via);
+      setTimeout(() => bip(BIP.via), 750);
+      navigator.vibrate?.([200, 100, 200]);
+    }
+    const box = main.querySelector('.conto-recupero');
+    if (box) {
+      box.classList.add('via');
+      box.innerHTML = '<span class="conto-tempo">Via! 💪</span>';
+      setTimeout(() => box.remove(), 3000);
     }
   }
+
+  async function tieniAcceso() {
+    if (sveglia || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    sveglia = 'in arrivo';
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (sveglia !== 'in arrivo') { lock.release(); return; } // nel frattempo il conto è finito
+      sveglia = lock;
+      lock.addEventListener('release', () => { if (sveglia === lock) sveglia = null; });
+    } catch (e) { sveglia = null; }
+  }
+  function lasciaSpegnere() {
+    try { if (sveglia && sveglia.release) sveglia.release(); } catch (e) { /* niente */ }
+    sveglia = null;
+  }
+  // Tornando sull'app (lo schermo acceso si perde andando in secondo piano)
+  const alRitorno = () => {
+    if (document.visibilityState !== 'visible' || !seduta || !seduta.recupero) return;
+    riprendiAudio();
+    tieniAcceso();
+    tickConto();
+  };
+  document.addEventListener('visibilitychange', alRitorno);
 
   async function profiloAtleta() {
     const stato = dati.getStato();
@@ -457,19 +551,45 @@ export function monta(main) {
       case 'riscaldato': {
         e.preventDefault();
         const id = el.dataset.id;
-        seduta.riscaldati = seduta.riscaldati.includes(id) ? seduta.riscaldati.filter((x) => x !== id) : [...seduta.riscaldati, id];
+        const der = dati.getDerivato();
+        const fatto = !seduta.riscaldati.includes(id);
+        seduta.riscaldati = fatto ? [...seduta.riscaldati, id] : seduta.riscaldati.filter((x) => x !== id);
+        if (fatto) {
+          // Parte il recupero: dipende da quanto era facile per te; dopo l'ultimo, la pausa prima della parte principale
+          const ordine = seduta.composizione.riscaldamento.filter((x) => der.perId.has(x));
+          const dopo = prossimoRiscaldamento(ordine, seduta.riscaldati, id);
+          avviaConto(dopo ? recuperoRiscaldamento({ b: der.perId.get(id), livello: dati.getStato().livello }) : RECUPERO_FINE_RISCALDAMENTO, dopo || 'principale');
+        } else seduta.recupero = null;
         salva(); render();
         break;
       }
+      case 'pre': {
+        const id = el.dataset.id;
+        const pre = seduta.pre || [];
+        seduta.pre = pre.includes(id) ? pre.filter((x) => x !== id) : [...pre, id];
+        salva(); render();
+        break;
+      }
+      case 'pre-apri': // il clic arriva prima che si apra o chiuda: ricordo cosa hai scelto tu
+        seduta.preAperta = !el.parentElement.open;
+        salva();
+        break;
+      case 'recupero-piu':
+        if (seduta.recupero) { seduta.recupero.fine += 30000; salva(); tickConto(); }
+        break;
+      case 'recupero-salta':
+        seduta.recupero = null;
+        salva();
+        mostraConto();
+        break;
       case 'vai-termometro': seduta.fase = 'termometro'; salva(); render(); break;
       case 'forma': seduta.forma = Number(el.dataset.valore); aggiornaConsiglio(); salva(); render(); break;
       case 'vai-principale': vaiPrincipale(); break;
       case 'esito': segnaEsito(el.dataset.id, el.dataset.ok === '1'); break;
       case 'recupero':
-        clearInterval(timerRecupero);
-        fineRecupero = Date.now() + Number(el.dataset.secondi) * 1000;
-        timerRecupero = setInterval(aggiornaRecupero, 500);
-        aggiornaRecupero();
+        avviaConto(Number(el.dataset.secondi), 'blocco');
+        salva();
+        mostraConto();
         break;
       case 'apri-timer': {
         const pr = PROTOCOLLI[el.dataset.id];
@@ -507,6 +627,10 @@ export function monta(main) {
       if (main.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
       render();
     },
-    smonta() { clearInterval(timerRecupero); },
+    smonta() {
+      clearInterval(timerRecupero);
+      lasciaSpegnere();
+      document.removeEventListener('visibilitychange', alRitorno);
+    },
   };
 }

@@ -678,7 +678,47 @@ try {
     assert.equal(await p.valuta(`getComputedStyle(document.querySelector('.seduta-testa')).position`), 'sticky');
     const altezzaTesta = await p.valuta(`document.querySelector('.seduta-testa').getBoundingClientRect().height`);
     assert.ok(altezzaTesta < 80, `in cima occupa una riga sola, non copre la seduta (${altezzaTesta}px)`);
+    // Pre-riscaldamento a terra: 7 voci con la spunta, che resta
+    assert.equal(await conta('.pre-riscaldamento [data-azione=pre]'), 7, 'pre-riscaldamento');
+    await clic('.pre-riscaldamento [data-azione=pre][data-id=trazioni]');
+    await attendi(`document.querySelector('.pre-riscaldamento [data-id=trazioni]').getAttribute('aria-pressed') === 'true'`, { messaggio: 'spunta del pre-riscaldamento' });
+    // Spuntando un blocco del riscaldamento parte da solo il recupero, col blocco dopo
+    const nRisc = await conta('.seduta [data-azione=riscaldato]');
     await clic('.seduta [data-azione=riscaldato]');
+    await attendi(`!!document.querySelector('.conto-recupero')`, { messaggio: 'parte il recupero' });
+    assert.match(await testo('.conto-recupero'), nRisc > 1 ? /poi:/ : /parte principale/);
+    const secondi = `(() => { const [m, s] = document.querySelector('.conto-recupero [data-campo=tempo]').textContent.split(':').map(Number); return m * 60 + s; })()`;
+    const all0 = await p.valuta(secondi);
+    assert.ok([45, 90, 150, 240].some((x) => x - all0 >= 0 && x - all0 <= 3), `durata del recupero (${all0} s)`);
+    await clic('.conto-recupero [data-azione=recupero-piu]');
+    await attendi(`${secondi} >= ${all0 + 25}`, { messaggio: '+30 s' });
+    await scatta('11a2-recupero');
+    const altezzaConto = await p.valuta(`document.querySelector('.seduta-testa').getBoundingClientRect().height`);
+    assert.ok(altezzaConto < 130, `col recupero l'intestazione resta bassa (${altezzaConto}px)`);
+    const fuori = await p.valuta(`(() => { const t = document.querySelector('.seduta-testa').getBoundingClientRect(); const b = document.querySelector('.conto-recupero [data-azione=recupero-salta]').getBoundingClientRect(); return Math.round(b.right - t.right); })()`);
+    assert.ok(fuori <= 0, `"Salta" sta dentro l'intestazione (${fuori}px fuori)`);
+    // Aprendo un'altra pagina e tornando il conto continua da dov'era
+    const fineConto = await p.valuta(`JSON.parse(localStorage.getItem('cb.seduta')).recupero.fine`);
+    await vai('#/timer');
+    await attendi(`location.hash === '#/timer' && document.querySelectorAll('.campo-num').length === 4`);
+    await vai('#/training');
+    await attendi(`!!document.querySelector('.conto-recupero')`, { messaggio: 'il conto continua' });
+    assert.equal(await p.valuta(`JSON.parse(localStorage.getItem('cb.seduta')).recupero.fine`), fineConto);
+    await clic('.conto-recupero [data-azione=recupero-salta]');
+    await attendi(`!document.querySelector('.conto-recupero') && !JSON.parse(localStorage.getItem('cb.seduta')).recupero`, { messaggio: 'salta il recupero' });
+    // A zero: "Via!", poi la barra sparisce e il recupero non resta salvato
+    await p.valuta(`(() => { const s = JSON.parse(localStorage.getItem('cb.seduta')); s.recupero = { fine: Date.now() + 2500, dopo: 'principale' }; localStorage.setItem('cb.seduta', JSON.stringify(s)); return true; })()`);
+    await vai('#/timer');
+    await attendi(`location.hash === '#/timer' && document.querySelectorAll('.campo-num').length === 4`);
+    await vai('#/training');
+    await attendi(`/Via!/.test(document.querySelector('.conto-recupero.via')?.textContent || '')`, { messaggio: 'Via! a fine recupero' });
+    await attendi(`!document.querySelector('.conto-recupero') && !JSON.parse(localStorage.getItem('cb.seduta')).recupero`, { messaggio: 'finito il recupero la barra sparisce' });
+    // Togliendo la spunta il conto si ferma
+    await clic('.seduta [data-azione=riscaldato]'); // tolta
+    await clic('.seduta [data-azione=riscaldato]'); // rimessa: riparte
+    await attendi(`!!document.querySelector('.conto-recupero')`);
+    await clic('.seduta [data-azione=riscaldato]'); // tolta: si ferma
+    await attendi(`!document.querySelector('.conto-recupero') && !JSON.parse(localStorage.getItem('cb.seduta')).recupero`, { messaggio: 'togliendo la spunta il conto si ferma' });
     await clic('[data-azione=vai-termometro]');
     await attendi(`!!document.querySelector('.forma')`);
     assert.equal(await conta('.seduta select'), 0, 'finito il riscaldamento non si chiedono tentativi su nessun blocco');
@@ -717,7 +757,8 @@ try {
     assert.equal(sedute[0][4], 'stanco');
     assert.equal(righe(db, 'profili').length, 1);
     assert.equal(righe(db, 'test_forza').length, 1);
-    const salitaRip = righe(db, 'salite').find((x) => x[2] === primo && x[8]);
+    // L'ultima su quel blocco: i passi prima possono averne segnate altre sullo stesso blocco (scelto a caso)
+    const salitaRip = righe(db, 'salite').filter((x) => x[2] === primo && x[8]).at(-1);
     assert.ok(salitaRip && ['prima', 'ripetizione'].includes(salitaRip[8]) && salitaRip[7] === '2', 'salita segnata coi tentativi e il tipo');
     // Progetti: oltre ai blocchi al limite ci sono tutti i progetti 🚧 in apertura, anche senza grado
     await p.valuta(`import(new URL('js/dati.js', location.href).href).then((d) => {
@@ -733,6 +774,11 @@ try {
     await attendi(`!!document.querySelector('.lista-seduta.progetti [data-tentativi="b_e2e_gen"]')`, { messaggio: 'il progetto senza grado è nella seduta Progetti' });
     const larghezzaNome = await p.valuta(`document.querySelector('.lista-seduta.progetti .riga-blocco .senza-nome').getBoundingClientRect().width`);
     assert.ok(larghezzaNome > 80, `il nome sta su una riga, non in colonna (${larghezzaNome}px)`);
+    // Il recupero dei Progetti usa lo stesso conto, in cima
+    await clic('[data-azione=recupero]');
+    await attendi(`/^[34]:/.test(document.querySelector('.conto-recupero [data-campo=tempo]')?.textContent || '')`, { messaggio: 'recupero di 4 minuti in cima' });
+    await clic('.conto-recupero [data-azione=recupero-salta]');
+    await attendi(`!document.querySelector('.conto-recupero')`);
     await scatta('11d-progetti');
     // Una seduta Progetti già aperta prima della correzione (senza l'elenco dei 🚧) li mostra lo stesso
     await p.valuta(`(() => { const s = JSON.parse(localStorage.getItem('cb.seduta')); delete s.composizione.progetti; localStorage.setItem('cb.seduta', JSON.stringify(s)); return true; })()`);

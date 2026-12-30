@@ -5,6 +5,7 @@ import {
   GRADI, deriva, statoVuoto, applicaOp, segnaRipetizioni, fasciaPerMe, gradiDellaFascia, testoLivello, DELTA_LIMITE,
   pianoOggi, lunediDi, giorniTra, componiSeduta, versioneConsigliata, termometroSolito, protocolliDita, percentualeTest,
   filtraBlocchi, FILTRI_DEFAULT, cicloDi, PENDENZA, sedutaDaSalvare,
+  PRE_RISCALDAMENTO, RECUPERO_FINE_RISCALDAMENTO, recuperoRiscaldamento, prossimoRiscaldamento,
 } from '../js/logica.js';
 
 const ME = { id: 'u_me', nome: 'Io', admin: false };
@@ -310,6 +311,41 @@ describe('dita', () => {
 
   test('con un infortunio niente dita', () => {
     assert.match(protocolliDita({ livello: livelloDi(11), profilo: { infortunio_attuale: 'gomito' }, oggi }).motivo, /infortunio/);
+  });
+});
+
+describe('riscaldamento: recupero tra i blocchi e pre-riscaldamento', () => {
+  const blocco = (g) => ({ id: g, d: GRADI.indexOf(g) });
+
+  test('il recupero cresce con la difficoltà del blocco appena fatto, per chi ha limite 7A+', () => {
+    const l = livelloDi(11);
+    assert.equal(recuperoRiscaldamento({ b: blocco('6A'), livello: l }), 45);
+    assert.equal(recuperoRiscaldamento({ b: blocco('6B+'), livello: l }), 90);
+    assert.equal(recuperoRiscaldamento({ b: blocco('6C'), livello: l }), 150);
+  });
+
+  test('senza grado 90 s; senza livello si parte da un limite di 6B, come nella seduta', () => {
+    assert.equal(recuperoRiscaldamento({ b: { id: 'x', d: null }, livello: livelloDi(11) }), 90);
+    assert.equal(recuperoRiscaldamento({ b: blocco('4+'), livello: null }), 45);
+    assert.equal(recuperoRiscaldamento({ b: blocco('5'), livello: null }), 90);
+    assert.equal(recuperoRiscaldamento({ b: blocco('6A+'), livello: null }), 150);
+    assert.equal(RECUPERO_FINE_RISCALDAMENTO, 240);
+  });
+
+  test('il prossimo è il primo non fatto dopo questo, poi da capo; nessuno se sono tutti fatti', () => {
+    assert.equal(prossimoRiscaldamento(['a', 'b', 'c'], ['a'], 'a'), 'b');
+    assert.equal(prossimoRiscaldamento(['a', 'b', 'c'], ['a', 'c'], 'c'), 'b');
+    assert.equal(prossimoRiscaldamento(['a', 'b', 'c'], ['b'], 'b'), 'c');
+    assert.equal(prossimoRiscaldamento(['a'], ['a'], 'a'), null);
+  });
+
+  test('pre-riscaldamento: 7 voci, trazioni e scapole ai maniglioni del Beastmaker, elastico', () => {
+    assert.deepEqual(PRE_RISCALDAMENTO.map((x) => x.id), ['saltelli', 'mobilita', 'elastico', 'scapole', 'trazioni', 'piegamenti', 'dita']);
+    const per = (id) => PRE_RISCALDAMENTO.find((x) => x.id === id);
+    assert.match(per('trazioni').testo, /maniglioni/);
+    assert.match(per('scapole').testo, /maniglioni/);
+    assert.match(per('elastico').testo, /[Ee]lastico/);
+    assert.ok(PRE_RISCALDAMENTO.every((x) => x.testo && x.dose), 'ognuna ha testo e dose');
   });
 });
 
