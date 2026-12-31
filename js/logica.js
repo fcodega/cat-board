@@ -351,15 +351,19 @@ export function deriva(s, me) {
       idxGrado: indiceGrado(gradoEffettivo),
     };
   }).map((b) => {
-    // Difficoltà vera stimata dal server (se c'è) e fascia per me; le mie salite e i miei tentativi
-    const stima = difficolta[b.id];
-    const d = stima ? stima[0] : (b.idxGrado >= 0 ? b.idxGrado : null);
+    // Difficoltà vera stimata dal server (se c'è) e fascia per me; le mie salite e i miei tentativi.
+    // Senza nessun grado (né del tracciatore né proposto) la stima del server è solo il punto di partenza
+    // (6C ± 3 gradi), non una misura: un progetto così, se fosse facile, l'avresti già chiuso. Per te è oltre,
+    // e non entra mai nel riscaldamento né nella parte principale (resta tra i progetti 🚧).
+    const senzaGrado = b.idxGrado < 0;
+    const stima = senzaGrado ? null : difficolta[b.id];
+    const d = senzaGrado ? null : (stima ? stima[0] : b.idxGrado);
     const mie = me ? b.salite.filter((x) => x.utente_id === me.id) : [];
     return {
       ...b,
       d,
       dSd: stima ? stima[1] : null,
-      fascia: fasciaPerMe(d, livello),
+      fascia: senzaGrado ? (livello ? 'oltre' : null) : fasciaPerMe(d, livello),
       provatiMiei: (provatiPerBlocco.get(b.id) || []).sort(perDataDesc),
       ultimaMia: mie.length ? mie[0].data : '',
       volteMie: mie.length,

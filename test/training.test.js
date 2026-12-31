@@ -163,6 +163,32 @@ describe('composizione della seduta', () => {
     assert.deepEqual(componiSeduta({ tipo: 'A', der: d2, livello: s.livello, caso: seq(2) }).progetti, []);
   });
 
+  test('progetti senza grado: per te sono oltre, anche se il server li stima 6C (è solo il punto di partenza)', () => {
+    // Se fossero facili li avresti già chiusi: mai fascia volume, mai nel riscaldamento né nella parte principale
+    const pr = (id, extra) => ({ id, nome: '', grado: '', tracciatore_id: 'x', prese: [{ id: 'p', tipo: 'top' }], note: '', creato_il: '2026-12-01T10:00:00Z', benchmark: false, in_apertura: true, ...extra });
+    const altro = { id: 'u_altro', nome: 'Altro', admin: false };
+    const st = {
+      ...s,
+      utenti: [ME, altro],
+      livello: livelloDi(11), // limite 7A+: un 6C per lui è volume
+      blocchi: [...blocchi, pr('gen1'), pr('gen2', { nome: 'Gen 2' }), pr('votato')],
+      salite: [...salite, { id: 'sv', utente_id: altro.id, blocco_id: 'votato', data: '2026-12-22', tipo: 'prima', grado_proposto: '7A' }],
+      difficolta: { gen1: [8, 3], gen2: [8, 3] },
+    };
+    const d2 = deriva(st, ME);
+    assert.deepEqual(['gen1', 'gen2'].map((id) => d2.perId.get(id).fascia), ['oltre', 'oltre']);
+    assert.equal(d2.perId.get('votato').fascia, 'duro', 'col grado proposto da chi l\'ha salito vale quello');
+    assert.equal(deriva({ ...st, livello: null }, ME).perId.get('gen1').fascia, null, 'senza livello nessuna fascia, come gli altri');
+    for (const tipo of ['A', 'B', 'C', 'S']) {
+      for (let seme = 1; seme <= 8; seme++) {
+        const r = componiSeduta({ tipo, der: d2, livello: st.livello, caso: seq(seme) });
+        const dentro = [...r.riscaldamento, ...r.principale].filter((id) => id.startsWith('gen'));
+        assert.deepEqual(dentro, [], `${tipo}, seme ${seme}`);
+        if (tipo === 'B') assert.ok(r.progetti.includes('gen1') && r.progetti.includes('gen2'), 'restano tra i progetti 🚧');
+      }
+    }
+  });
+
   test('Progetti: solo blocchi nella fascia limite, non ancora chiusi; da stanco meno blocchi', () => {
     const piena = componiSeduta({ tipo: 'B', der, livello: s.livello, caso: seq(2) });
     const stanco = componiSeduta({ tipo: 'B', versione: 'stanco', der, livello: s.livello, caso: seq(2) });
